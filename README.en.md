@@ -4,6 +4,11 @@
 
 **Say it once, and let your Windows desktop do the rest — inside DeepSeek Harness.**
 
+> **Re-creation (二创) based on Lenfaa's sayhand / Attribution**
+>
+> This project is an **unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa**: original author **Lenfaa**, original project **sayhand**, **https://github.com/Lenfaa/sayhand** (MIT License). All credit for sayhand belongs to the original author.
+> This repository only adds DSH integration and packaging as a derivative work; it is not affiliated with or endorsed by Lenfaa.
+
 A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand): a green-glowing one-click toggle next to the chat input, plus a complete settings console for models, context, screenshots, hotkeys and session transcripts — no terminal required. The UI follows DSH's own theme tokens, so it looks right in dark and light mode.
 
 [中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
@@ -249,7 +254,7 @@ No build step. Clone, link into a DSH profile (or `dsh plugin --profile desktop 
 
 ## License & credits
 
-- This plugin: [MIT License](LICENSE) © 2026 lingxiaoyi666-svg
-- [sayhand](https://github.com/Lenfaa/sayhand) © Lenfaa, MIT — without it this plugin would not exist
+- Original project **sayhand**: by **Lenfaa**, **[https://github.com/Lenfaa/sayhand](https://github.com/Lenfaa/sayhand)**, MIT License — without the original author this plugin would not exist
+- This project (re-created based on Lenfaa's sayhand / DSH plugin wrapper): [MIT License](LICENSE) © 2026 lingxiaoyi666-svg
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — the host
 - Not affiliated with sayhand or DeepSeek. Model usage is billed by your provider; real execution can misclick — try dry-run first.

@@ -4,6 +4,11 @@
 
 **在 DeepSeek Harness 里说一句话，让它替你看屏幕、动鼠标、敲键盘。**
 
+> **二创声明 / Attribution**
+>
+> 本项目**基于 Lenfaa 的 sayhand 二创**（非官方 DSH 插件封装）：原作者 **Lenfaa**，原项目 **sayhand**，原仓库：**https://github.com/Lenfaa/sayhand** （MIT License）。感谢原作者！
+> sayhand 本体的全部版权与功劳归 **Lenfaa** 所有；本仓库是基于它的二创作品，只做 DSH 集成与封装，与原作者无隶属关系，也未获原作者背书。
+
 把 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand) 接进 DSH 的原生插件：输入框旁多一个会变绿的一键开关，设置里多一整套控制台——测模型、填 Key、刷模型列表、调上下文和截图清晰度、改快捷键、看会话记录，全都不用在终端里敲命令。界面颜色跟随 DSH 主题，深色 / 浅色都好看。
 
 [English](README.en.md) · [MIT License](LICENSE) · [问题反馈](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
@@ -366,7 +371,7 @@ cd dsh-sayhand
 
 ## License 与致谢
 
-- 本插件：[MIT License](LICENSE) © 2026 lingxiaoyi666-svg
-- [sayhand](https://github.com/Lenfaa/sayhand) © Lenfaa，MIT License —— 没有它就没有这个插件
+- 原项目 **sayhand**：作者 **Lenfaa**，原仓库 **[https://github.com/Lenfaa/sayhand](https://github.com/Lenfaa/sayhand)**，MIT License —— 没有原作者就没有这个插件
+- 本项目（基于 Lenfaa 的 sayhand 二创 / DSH 插件封装）：[MIT License](LICENSE) © 2026 lingxiaoyi666-svg
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —— 宿主平台
 - 插件与 sayhand 官方、DeepSeek 官方均无隶属关系；模型产生的费用由你的服务商账号承担，实操有误操作风险，请先在演练模式确认行为。

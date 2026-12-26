@@ -1,7 +1,7 @@
 {
   "name": "dsh-sayhand",
   "version": "1.0.0",
-  "description": "Sayhand voice control for Windows inside DeepSeek Harness: one-click toolbar toggle, a full settings panel (model refresh, context, screenshots, hotkeys), and a session transcript.",
+  "description": "Unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa (https://github.com/Lenfaa/sayhand): Windows voice control with a one-click toolbar toggle, a settings panel for models, context, screenshots and hotkeys, and a session transcript.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -42,6 +42,13 @@
   },
   "author": "lingxiaoyi666-svg",
   "license": "MIT",
+  "upstream": {
+    "name": "sayhand",
+    "author": "Lenfaa",
+    "url": "https://github.com/Lenfaa/sayhand",
+    "license": "MIT",
+    "note": "Unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa. Not affiliated with or endorsed by the original author."
+  },
   "dsh": {
     "id": "dsh-sayhand",
     "name": "语音控电脑 · Sayhand",
