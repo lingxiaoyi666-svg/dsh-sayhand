@@ -1,0 +1,58 @@
+{
+  "name": "dsh-sayhand",
+  "version": "1.0.0",
+  "description": "Sayhand voice control for Windows inside DeepSeek Harness: one-click toolbar toggle, a full settings panel (model refresh, context, screenshots, hotkeys), and a session transcript.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./client.js": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "assets/"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "sayhand",
+    "voice",
+    "voice-control",
+    "computer-use",
+    "desktop-automation",
+    "windows"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lingxiaoyi666-svg/dsh-sayhand.git"
+  },
+  "homepage": "https://github.com/lingxiaoyi666-svg/dsh-sayhand#readme",
+  "bugs": {
+    "url": "https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues"
+  },
+  "author": "lingxiaoyi666-svg",
+  "license": "MIT",
+  "dsh": {
+    "id": "dsh-sayhand",
+    "name": "语音控电脑 · Sayhand",
+    "version": "1.0.0",
+    "repo": "lingxiaoyi666-svg/dsh-sayhand",
+    "permissions": "启动/停止本机 sayhand.exe，读写其目录下的 settings.toml 与 .env（保存 API Key），向 sayhand 标准输入发送文字，读取其运行日志以显示会话记录",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

@@ -1,0 +1,255 @@
+# DSH Sayhand · Voice Control for Windows
+
+![DSH Sayhand](assets/banner.png)
+
+**Say it once, and let your Windows desktop do the rest — inside DeepSeek Harness.**
+
+A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand): a green-glowing one-click toggle next to the chat input, plus a complete settings console for models, context, screenshots, hotkeys and session transcripts — no terminal required. The UI follows DSH's own theme tokens, so it looks right in dark and light mode.
+
+[中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
+
+![License](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-4d6bfe?style=flat-square)
+![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
+![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
+
+---
+
+## Why this plugin
+
+[sayhand](https://github.com/Lenfaa/sayhand) is a single Rust executable that watches your screen with a vision model and drives the mouse and keyboard from spoken instructions. Great engine — but it lives in a terminal: you have to remember commands, edit `settings.toml`, fiddle with environment variables, hotkeys and logs by hand.
+
+**DSH Sayhand makes it part of DSH:**
+
+- 🟢 **One-click toolbar toggle** — placed between the permission selector and the prompt optimizer. Click to start; while running the whole pill turns **green** with “语音控电脑 · 已开启”; click again to stop. Status is polled every 2.5 s, so instances started from the settings panel or CLI are recognised too.
+- 🎛 **Full settings console** — no terminal, no manual file edits.
+- 🧠 **Refresh & choose models** — asks your provider's `/models` endpoint with the stored key, then lets you pick from the dropdown or enter a custom model ID.
+- 🧩 **Every real option exposed** — context budget, multi-turn memory, screenshot clarity, DeepSeek zoom crops, text logging, dry-run/execute mode.
+- ⌨️ **Custom hotkeys** — record a key combo or type it (`ctrl+alt+f10`); validated for syntax and conflicts before saving.
+- 📜 **Session transcript** — parses the latest sayhand JSONL run log into “you said / model actions / requests & replies”.
+- 🎨 **Theme-aware** — every colour comes from DSH's `--dsw-alias-*` tokens.
+- 🛡 **Safe by default** — without “Allow real computer control”, sayhand only prints planned actions. The plugin terminates the sayhand process it started when DSH exits or the plugin unloads.
+- 🔐 **Keys never come back to the UI** — they are written only to `.env` in the sayhand folder; the status API reports configured / not configured.
+- 📦 **Zero dependencies, no build step** — two JS files using Node built-ins and the host-provided React.
+
+> The banner is an illustrative mock of the UI.
+
+---
+
+## Requirements
+
+| Item | Requirement |
+| --- | --- |
+| OS | Windows 10 2004 (19041)+, x64 (sayhand's own requirement) |
+| Host | DeepSeek Harness (tested on Desktop) |
+| sayhand | Install [sayhand 0.1.0](https://github.com/Lenfaa/sayhand/releases) separately and extract it to a fixed folder |
+| Account | OpenAI API key (supports always-on Live voice) or DeepSeek API key (push-to-talk / typing) |
+| Microphone | Needed for voice; without one you can still type instructions in the panel |
+
+> This repository does **not** bundle sayhand itself.
+
+---
+
+## Installation
+
+### 1. Install sayhand
+
+1. Download `sayhand-<version>-windows-x64.zip` from [sayhand Releases](https://github.com/Lenfaa/sayhand/releases).
+2. Extract it to a fixed directory, e.g. `D:\Tools\sayhand\`.
+3. Run `.\sayhand.exe check` once there to generate `settings.toml` and `prompts\`, and to verify your microphone and display.
+
+### 2. Install the plugin
+
+**DSH Desktop:** open **Settings → Plugins → Add plugin / Install from GitHub** and enter:
+
+```text
+github:lingxiaoyi666-svg/dsh-sayhand
+```
+
+Then **fully quit and reopen DSH** (closing the window on Desktop may only hide it to the tray — use the tray icon → Quit).
+
+**CLI:**
+
+```powershell
+dsh plugin --profile desktop add github:lingxiaoyi666-svg/dsh-sayhand
+# for the web profile:
+dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
+```
+
+No build scripts, no third-party dependencies — installing from GitHub source is enough.
+
+### 3. Point the plugin at sayhand
+
+Open **Settings → 语音控电脑 (Voice PC)**. The plugin searches common locations automatically (user folder, Downloads, Desktop, `D:\Tools`, `D:\Projects`, `D:\Apps`, up to three levels deep, so extracted folders like `sayhand-0.1.0\sayhand-0.1.0-windows-x64\` are found).
+
+If it is not found (or the wrong copy is picked), paste the **folder containing `sayhand.exe`** into “程序目录” and click “保存目录”. The choice is remembered in `%DSH_HOME%\sayhand-plugin\.sayhand-prefs.json`.
+
+---
+
+## Quick start
+
+1. **Key** — in “模型与 API Key”, pick OpenAI or DeepSeek, paste the key, click “保存设置”.
+2. **Model** — in “模型、上下文与图片”, click “刷新模型列表”, choose a vision-capable model, click “保存模型设置”.
+3. **Talk** — click the **🎤 语音控电脑** pill next to the input (or “开始” in the panel). It turns green when sayhand is running. Green means the process is alive — you still start a session with the hotkey:
+   - **DeepSeek:** `Ctrl+Alt+Shift+F9` to open a session → **hold `F8`** while speaking → release to transcribe and send → `Ctrl+Alt+Shift+F9` to close.
+   - **OpenAI Live:** `Ctrl+Alt+Shift+F9` opens an always-listening session; just talk. Press `Esc` twice to abort the current task.
+   - All three hotkeys are customisable in the settings panel.
+
+> Leave “允许实际操作电脑（--execute）” unchecked first: sayhand will only describe actions. Tick it once you trust the behaviour.
+
+---
+
+## Feature guide
+
+### Toolbar toggle
+
+| Button | Meaning | Click |
+| --- | --- | --- |
+| Grey “语音控电脑” | Not running | Start sayhand |
+| Green “语音控电脑 · 已开启” | Running | Stop sayhand |
+| “开启中… / 关闭中…” | Switching | Wait |
+
+It reuses the **last used mode** (dry-run or execute), persisted across DSH restarts. Hover for PID, mode and errors.
+
+### Settings console
+
+| Section | What it does |
+| --- | --- |
+| **Running status** | State, PID, mode, last exit code; edit the sayhand folder; refresh |
+| **Model & API key** | Provider switch, key storage, configured indicators |
+| **Model, context & images** | Refresh/choose/custom model; context budget; multi-turn memory; screenshot clarity; DeepSeek zoom crops; transcript text logging |
+| **Run mode** | “Allow real computer control (--execute)”; shows the active hotkeys |
+| **Hotkeys** | Record / type start-stop, confirm and push-to-talk keys; reset to defaults |
+| **Control** | Start (dry-run / execute), Stop |
+| **Type to sayhand** | Sends a line to sayhand's stdin, like typing in a terminal |
+| **Runtime log** | Last 160 lines of stdout/stderr, including errors from sayhand |
+| **Session transcript** | Text view of the latest `run-*.jsonl` events |
+
+> Settings are read by sayhand only at startup, so the plugin refuses config writes while it is running — stop it first.
+
+### Models
+
+“刷新模型列表” calls the current provider's `/models` endpoint with the saved key (15 s timeout) and shows the live list. In Dec 2026 DeepSeek returned `deepseek-flash` and `deepseek-v4-pro`. Choose one or pick “自定义模型…” and type an ID. **The model must accept image input** — sayhand sees the screen through screenshots.
+
+### Context size, memory and caching
+
+| Option | `settings.toml` | Meaning |
+| --- | --- | --- |
+| Context size | `[provider.<name>] keep_tokens` | When history and screenshots exceed this token budget, sayhand summarises the state and restarts the context. **Not** the model's maximum window |
+| Keep session context | `[model] session` | On: one conversation continues across requests; Off: every request is self-contained |
+
+Presets: 8k / 16k / 32k / 64k / 128k / 256k tokens; custom values already in the file (DeepSeek default 18000, OpenAI default 32000) are kept as options.
+
+**About caching:**
+
+- `session = true` (default) is multi-turn **conversation memory**: OpenAI continues with `previous_response_id` and `store: false`; DeepSeek sends the whole conversation each time.
+- **Provider-side prompt caching is automatic** (DeepSeek context disk cache, OpenAI prompt caching). sayhand has no switch for it; it only accounts for `cached_tokens` in its cost ledger.
+- **Screenshots are not cached on disk locally** — they live in sayhand's process memory only.
+
+### Image options
+
+sayhand is a vision agent: there is **no way to turn images off** without making it blind. The plugin exposes the knobs that actually exist:
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| Screenshot clarity `small_height` | OpenAI 600 / DeepSeek 0 | Height of the full-screen screenshot; `0` = maximum (DeepSeek default). Allowed: 0 or 300–1080 |
+| `show_press` | On for DeepSeek | When a click changes nothing, attach an enlarged crop at the click point |
+| `halves` | Off | Attach enlarged left/right halves to every request; clearer, more tokens |
+
+### Hotkeys
+
+| Action | Key | Default |
+| --- | --- | --- |
+| Start / end session | `[hotkeys] toggle` | `Ctrl+Alt+Shift+F9` |
+| Confirm an irreversible step | `[hotkeys] confirm` | `Ctrl+Alt+Shift+Enter` |
+| Push to talk | `[hotkeys] talk` | `F8` |
+
+Click “录制”, press the desired combo (`Esc` cancels), or type it manually, then “保存快捷键” and restart sayhand.
+
+Rules (matching sayhand's `src/keys.rs` / `src/config.rs`):
+
+- `toggle` / `confirm`: one main key plus any of Ctrl / Alt / Shift / Win. Without modifiers only “spare” keys are allowed (F1–F24, Insert, Home, End, PageUp, PageDown, PrintScreen, Pause, ScrollLock, Apps).
+- `talk`: exactly one **unmodified spare key**.
+- `toggle` and `confirm` must differ; `talk` cannot share its main key with either (e.g. `toggle = "ctrl+f8"` forbids `talk = "f8"`).
+- Doubling `Esc`, the on-screen stop button and `Ctrl+C` are hard-coded inside sayhand and cannot be changed.
+
+### Transcript
+
+Reads the latest `run-*.jsonl` and formats it as a dialogue of “你：…”, “动作：…”, “→ 请求模型”, “← 模型已返回”. With the default `[log] text = false`, speech and typed text are logged only as character counts; tick “记录对话文本到日志”, save and restart sayhand to see the actual words in new sessions.
+
+The transcript is an **activity log**, not the full model context. Historical screenshots, system prompts and raw request bodies stay in sayhand's process memory and are not exposed by any API.
+
+### Mode and lifecycle
+
+- Unchecked: `sayhand run` — prints planned actions, never touches input devices.
+- Checked: `sayhand run --execute` — really moves the cursor and types.
+- On DSH exit or plugin unload the plugin kills the sayhand process it started (`taskkill /PID <pid> /T /F`), so an unattended voice session cannot keep controlling the PC.
+- If DSH crashed and left an orphan, the next load finds its PID in `runtime.json` and lets you stop it; typing into that orphan is unavailable until restarted from the panel.
+
+---
+
+## HTTP API (host side)
+
+All routes live on DSH's local web server and enforce same-origin (`Sec-Fetch-Site` / `Origin` vs `Host`).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/dsh-sayhand/status` | State, folder, key presence (never the key), model/context options, hotkeys, last 160 log lines |
+| POST | `/dsh-sayhand/location` | `{ dir }` validate & store the sayhand folder |
+| POST | `/dsh-sayhand/config` | `{ provider?, key? }` switch provider / write `.env`; refused while running |
+| POST | `/dsh-sayhand/options` | `{ model, keepTokens, smallHeight, session, logText, showPress?, halves? }` |
+| POST | `/dsh-sayhand/hotkeys` | `{ hotkeys: { toggle, confirm, talk } }` validate and save |
+| POST | `/dsh-sayhand/models` | `{ provider? }` live model IDs from the provider |
+| POST | `/dsh-sayhand/start` | `{ execute: boolean }` |
+| POST | `/dsh-sayhand/stop` | stop the tracked process |
+| POST | `/dsh-sayhand/input` | `{ text }` write to sayhand stdin |
+| GET | `/dsh-sayhand/transcript` | last 200 formatted events from the latest run log |
+
+---
+
+## Privacy & data
+
+- The plugin makes no outbound request except `/models` when you click “Refresh models”, authenticated with the saved provider key.
+- Voice and screenshots are sent by sayhand to your chosen provider; Live sends audio and screen continuously. Read sayhand's privacy notes.
+- API keys are stored in plain text in `.env` beside sayhand (sayhand's own design); the plugin never returns them to the UI or logs.
+- With `[log] text = true`, local logs contain transcripts of what you said/typed — keep that folder private.
+- Plugin state lives in `%DSH_HOME%\sayhand-plugin\`.
+
+---
+
+## FAQ
+
+**The button stays grey / does nothing.** Check status and runtime logs in Settings: sayhand missing, wrong folder, missing/invalid key or a non-vision model are the usual causes. Hover the button for the error.
+
+**It is running (green) but does not react to my voice.** Green only means the process is alive. On DeepSeek press `Ctrl+Alt+Shift+F9`, then hold `F8` while talking and release. Configure Live voice for OpenAI. Check the microphone with `sayhand.exe check`.
+
+**Refresh models returns 401 / missing key.** Keys entered only in Windows user environment variables are not visible to the plugin; also save the same key in the panel. ChatGPT-subscription auth has no API key — use “自定义模型…” to type a model ID.
+
+**Is there caching?** Multi-turn memory via `session = true` (default), automatic provider prompt caching without a switch, and no local screenshot cache. See above.
+
+**Why no checkbox to disable images?** sayhand cannot work without screenshots and has no such setting; the plugin exposes the real image knobs instead.
+
+**Can I see the full context conversation?** No — only the log-based transcript. Enable `log.text` to record spoken/typed words.
+
+**I installed it but see no panel or button.** Fully quit DSH Desktop from the tray and reopen; closing the window may just hide it.
+
+**macOS / Linux?** Not supported — sayhand is Windows-only (DXGI capture, SendInput, Win32 hotkeys).
+
+---
+
+## Development
+
+No build step. Clone, link into a DSH profile (or `dsh plugin --profile desktop add <local path>`), restart DSH and edit freely.
+
+- Host side: Node built-ins only (`node:child_process`, `node:fs`, `node:os`, `node:path`, `node:url`, global `fetch`).
+- Client side: self-registering `window.__ModuleLoader__.load` bundle with no top-level `import`; React is provided by the host.
+- Issues and PRs are welcome. Bugs in sayhand itself belong to [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand/issues).
+
+---
+
+## License & credits
+
+- This plugin: [MIT License](LICENSE) © 2026 lingxiaoyi666-svg
+- [sayhand](https://github.com/Lenfaa/sayhand) © Lenfaa, MIT — without it this plugin would not exist
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — the host
+- Not affiliated with sayhand or DeepSeek. Model usage is billed by your provider; real execution can misclick — try dry-run first.

@@ -1,0 +1,10 @@
+# dsh-sayhand bundle patch
+#
+# 把插件插进 profile 的层栈里；面板通过 webServer 的 /dsh-sayhand/* 路由控制本机 sayhand.exe。
+# sayhand 的安装位置会自动探测，也可以在 设置 → 语音控电脑 → 程序目录 里手动填写。
+
+- insert:
+    - id: dsh-sayhand
+      name: 'dsh-sayhand'
+      config:
+        enabled: true

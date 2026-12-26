@@ -1,0 +1,372 @@
+# DSH Sayhand · 语音控电脑
+
+![DSH Sayhand](assets/banner.png)
+
+**在 DeepSeek Harness 里说一句话，让它替你看屏幕、动鼠标、敲键盘。**
+
+把 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand) 接进 DSH 的原生插件：输入框旁多一个会变绿的一键开关，设置里多一整套控制台——测模型、填 Key、刷模型列表、调上下文和截图清晰度、改快捷键、看会话记录，全都不用在终端里敲命令。界面颜色跟随 DSH 主题，深色 / 浅色都好看。
+
+[English](README.en.md) · [MIT License](LICENSE) · [问题反馈](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
+
+![License](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-4d6bfe?style=flat-square)
+![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
+![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
+
+---
+
+## 为什么做这个插件
+
+[sayhand](https://github.com/Lenfaa/sayhand) 本身已经很强：Rust 写的单文件程序，视觉模型看屏幕截图，直接操作鼠标键盘，语音指令就能控电脑。但它是个纯终端程序——要开 PowerShell、进目录、记命令、手动设环境变量、改 `settings.toml`、改快捷键、看日志，每次用都像在运维。
+
+**DSH Sayhand 把它变成了 DSH 的一部分：**
+
+- 🟢 **输入框一键开关**：按钮在「完全权限」和「优化提示词」之间。点一下自动启动 sayhand，运行中**绿色常亮**并显示「语音控电脑 · 已开启」；再点一下关闭。状态每分钟自动同步，在设置里或命令行启动的 sayhand 也能被识别。
+- 🎛 **设置里的完整控制台**：不用离开 DSH，不碰终端，不改配置文件。
+- 🧠 **模型自己选**：点「刷新模型列表」实时向服务商 `/models` 接口要列表，下拉选；没有想要的还能自定义模型 ID。
+- 🧩 **该有的选项都有**：上下文大小、多轮记忆开关、截图清晰度、DeepSeek 放大图、日志文本、演练/实操模式。
+- ⌨️ **快捷键随心改**：点「录制」直接按下组合键，或者手动写 `ctrl+alt+f10`；保存前校验格式与冲突。
+- 📜 **会话记录看得见**：读取 sayhand 最近的运行日志，整理成「你说的话 / 模型动作 / 请求与返回」。
+- 🎨 **跟随 DSH 主题**：所有颜色取自 DSH 的 `--dsw-alias-*` 主题变量，深色模式不刺眼、白字不会糊在白底上。
+- 🛡 **默认安全**：不勾选「允许实际操作电脑」时是演练模式，只输出动作、不动鼠标键盘；DSH 退出 / 插件卸载时会收掉自己启动的 sayhand 进程。
+- 🔐 **Key 不回传**：API Key 只写进 sayhand 目录的 `.env`，状态接口只告诉你「已配置 / 未配置」，永远不会把明文发给界面或日志。
+- 📦 **零依赖、免构建**：插件只有两个 JS 文件，全部用 Node 内置模块和 DSH 自带的 React，不需要 `npm install`，不需要编译。
+
+> 上图是界面示意。插件的颜值会随着 DSH 主题变化。
+
+---
+
+## 系统要求
+
+| 项目 | 要求 |
+| --- | --- |
+| 操作系统 | Windows 10 2004（19041）及以上，x64（sayhand 的硬性要求） |
+| 宿主 | DeepSeek Harness（桌面版已测试） |
+| sayhand | 单独安装 [sayhand 0.1.0 Release](https://github.com/Lenfaa/sayhand/releases)，解压到一个固定文件夹 |
+| 账号 | OpenAI API Key（支持持续语音 Live）或 DeepSeek API Key（按住说话 / 打字） |
+| 麦克风 | 语音输入需要；没有麦克风也能用面板里的「打字给 sayhand」 |
+
+> 本插件**不包含** sayhand 本体，也不会替你下载模型或申请 Key。
+
+---
+
+## 安装
+
+### 第一步：安装 sayhand 本体
+
+1. 打开 [sayhand Releases](https://github.com/Lenfaa/sayhand/releases)，下载 `sayhand-<版本>-windows-x64.zip`。
+2. 解压到一个固定目录，例如 `D:\Tools\sayhand\`（不要直接在压缩包里运行）。
+3. 在该目录打开终端运行一次：
+
+   ```powershell
+   .\sayhand.exe check
+   ```
+
+   它会生成 `settings.toml`、`prompts\`，并检查麦克风与显示器。不需要 Rust、Python 或 VC 运行库。
+
+### 第二步：安装插件
+
+**方式 A：DSH 桌面版（推荐）**
+
+1. 打开 DSH 的 **设置 → 插件**（或插件管理页）。
+2. 选择「添加插件 / 从 GitHub 安装」，填入：
+
+   ```text
+   github:lingxiaoyi666-svg/dsh-sayhand
+   ```
+
+3. 安装完成后**完全退出并重新打开 DSH**（桌面版只关窗口可能只是隐藏到托盘，请用托盘图标右键 → 退出）。
+
+**方式 B：命令行**
+
+```powershell
+dsh plugin --profile desktop add github:lingxiaoyi666-svg/dsh-sayhand
+# Web 版 profile 用：
+dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
+```
+
+> 插件没有构建脚本、没有第三方依赖，从 GitHub 源码直接安装即可。
+
+### 第三步：让插件找到 sayhand
+
+重新打开 DSH 后，进入 **设置 → 语音控电脑**：
+
+- 插件会自动在用户目录、`Downloads`、`Desktop`、`D:\Tools`、`D:\Projects`、`D:\Apps` 等常见位置查找 `sayhand.exe`，最多向下找三层（能识别 `sayhand-0.1.0\sayhand-0.1.0-windows-x64\` 这种 Release 解压结构）。
+- 没找到或找错了，在「运行状态」的**程序目录**里填 `sayhand.exe` 所在的**文件夹**（不是 exe 文件本身），点「保存目录」。
+- 之后目录会记在 `%DSH_HOME%\sayhand-plugin\.sayhand-prefs.json`（`DSH_HOME` 默认 `C:\Users\<你>\.dsh`）。
+
+---
+
+## 快速上手（3 步）
+
+1. **填 Key**：在「模型与 API Key」选服务商（OpenAI / DeepSeek），粘贴 Key，点「保存设置」。
+2. **选模型**：在「模型、上下文与图片」点「刷新模型列表」，从下拉框选一个支持图片输入的模型，点「保存模型设置」。
+3. **说话**：
+   - 直接用输入框旁的 **🎤 语音控电脑** 按钮启动（或点面板里的「开始」）。
+   - 按钮变绿 = sayhand 正在运行。**绿色只代表进程开着，不代表它正在收音**；还要按 sayhand 的会话热键。
+   - **DeepSeek**：按 `Ctrl+Alt+Shift+F9` 开始会话 → **按住 `F8` 说话** → 松开后它转写并发给模型 → 再按 `Ctrl+Alt+Shift+F9` 结束会话。
+   - **OpenAI（Live）**：`Ctrl+Alt+Shift+F9` 开始会话后持续监听，直接说话即可；连按两次 `Esc` 停止当前任务。
+   - 所有按键都能在设置里改，见下文「快捷键」。
+
+> 第一次建议**不要勾选**「允许实际操作电脑（--execute）」，先看演练模式输出的动作是否符合预期，再勾选实操。
+
+---
+
+## 使用指南
+
+### 1. 输入框一键开关
+
+位置：对话输入框右侧，`完全权限` 和 `优化提示词` 之间。
+
+| 按钮状态 | 含义 | 点击效果 |
+| --- | --- | --- |
+| 灰色「语音控电脑」 | 未运行 | 自动启动 sayhand |
+| 绿色「语音控电脑 · 已开启」 | 运行中 | 停止 sayhand |
+| 「开启中… / 关闭中…」 | 正在切换 | 等它完成 |
+
+- 启动时沿用**上一次的模式**：上次是实操，一键启动就是实操；上次是演练，就是演练。模式偏好会跨 DSH 重启记住。
+- 按钮每 2.5 秒同步一次状态；无论 sayhand 是从面板、设置还是命令行启动的，只要运行中都会变绿。
+- 鼠标悬停可看到当前 PID、模式与出错原因。
+
+### 2. 设置面板
+
+**设置 → 语音控电脑**，从上到下：
+
+| 分区 | 能做什么 |
+| --- | --- |
+| **运行状态** | 看运行中 / 未运行、PID、实操还是演练、上次退出码；填 sayhand 程序目录；刷新状态 |
+| **模型与 API Key** | 切换服务商、保存 API Key、看两家 Key 是否已配置（不回显明文） |
+| **模型、上下文与图片** | 刷新并选择模型 / 自定义模型；上下文大小；会话上下文缓存（多轮记忆）；截图清晰度；DeepSeek 放大图；对话文本日志 |
+| **运行模式** | 「允许实际操作电脑（--execute）」勾选；显示当前生效的快捷键 |
+| **快捷键** | 录制 / 手填 开始结束、确认、按住说话 三个热键；填入默认值；保存 |
+| **控制** | 开始（演练 / 实操）、停止 |
+| **打字给 sayhand** | 把文字写进 sayhand 的标准输入，相当于在终端里打字 |
+| **运行日志** | 子进程 stdout / stderr 最近 160 行，报错、缺失 Key、连接失败都在这里 |
+| **会话记录** | 解析最近一次 `run-*.jsonl`，显示文字版活动记录 |
+
+> 修改配置类设置（服务商、模型、上下文、截图、快捷键、日志）前需要**先停止 sayhand**——sayhand 只在启动时读 `settings.toml`，插件会拦住运行中的写入并提示。
+
+### 3. 模型：刷新后再选
+
+- 点「刷新模型列表」→ 插件带着当前服务商已保存的 Key 请求它的 `/models` 接口（超时 15 秒）。
+- 返回的是服务商**实时列表**，不是写死的。2026-12 实测 DeepSeek 返回 `deepseek-flash`、`deepseek-v4-pro`。
+- 下拉选择后点「保存模型设置」→ 写入 `settings.toml` 的 `[provider.<服务商>] model`。
+- 列表里没有想要的模型：选「自定义模型…」，手动填模型 ID。
+- ⚠️ 模型必须支持**图片输入**。sayhand 靠截图看屏幕，纯文本模型无法正常控制电脑。
+- 如果 Key 只配在 Windows 用户环境变量而不是 `.env`，模型刷新会提示找不到 Key；把同一个 Key 也存一份到面板即可（或直接用自定义模型手填）。
+
+### 4. 上下文大小与会话记忆
+
+| 选项 | 写入 `settings.toml` | 作用 |
+| --- | --- | --- |
+| 上下文大小 | `[provider.<name>] keep_tokens` | 历史对话与截图超过这个 token 数时，sayhand 做状态摘要并重新开始。**不是模型的最大上下文窗口** |
+| 保留会话上下文 | `[model] session` | 开：同一会话持续记住前面的话；关：每次请求独立 |
+
+预设上下文大小：8k / 16k / 32k / 64k / 128k / 256k tokens；当前配置文件里的非预设值（如 DeepSeek 默认 18000、OpenAI 默认 32000）也会出现在下拉框中。
+
+**关于「缓存」的真相：**
+
+- `session = true`（默认）是**多轮上下文记忆**：OpenAI 用 `previous_response_id` 续接且 `store: false`；DeepSeek 每次请求携带完整对话。关掉它，每句话都是独立的。
+- **服务商侧的提示词缓存是自动的**：DeepSeek 上下文硬盘缓存、OpenAI prompt caching 都由服务商自行命中并计费，sayhand 里没有对应开关，它只在账本里统计 `cached_tokens` 并按缓存价计费。
+- **本地不缓存截图**：历史画面只在 sayhand 进程内存里，退出即失；日志默认也不记文字内容。
+
+### 5. 图片相关选项
+
+sayhand 是视觉操作工具，**没有「关闭图片」的配置项**——关掉截图它就瞎了。插件把真正存在的图片选项都做了出来：
+
+| 选项 | 默认 | 说明 |
+| --- | --- | --- |
+| 截图清晰度 `small_height` | OpenAI 600 / DeepSeek 0 | 整屏截图的高度；`0` = 最高清晰度（DeepSeek 默认，不缩小）；可选 0 或 300–1080。越小越省 token 越快，但小字更难辨认 |
+| 点击无变化时附加局部放大图 `show_press` | DeepSeek 开 | 点击后画面没变化时，附上点击处的放大裁剪图（仅 DeepSeek） |
+| 每张截图附加左右半屏放大图 `halves` | 关 | 每次请求都附上放大的左右半屏，更清晰但明显更费 token（仅 DeepSeek） |
+
+### 6. 快捷键
+
+默认值（与 sayhand 一致）：
+
+| 用途 | 配置项 | 默认 |
+| --- | --- | --- |
+| 开始 / 结束会话 | `[hotkeys] toggle` | `Ctrl+Alt+Shift+F9` |
+| 确认不可撤销操作 | `[hotkeys] confirm` | `Ctrl+Alt+Shift+Enter` |
+| 按住说话（非 Live） | `[hotkeys] talk` | `F8` |
+
+**改法**：先停止 sayhand → 在快捷键一栏点「录制」→ 按下想要的组合键（`Esc` 取消）→ 或直接手动输入如 `ctrl+alt+f10` → 点「保存快捷键」→ 重新开始 sayhand。
+
+**规则**（与 sayhand 的 `src/keys.rs` / `src/config.rs` 对齐）：
+
+- `toggle` / `confirm`：一个主键 + Ctrl / Alt / Shift / Win 任意组合；不带修饰键时只能用不影响打字的空闲键（F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps）。
+- `talk`：必须是不带修饰键的**单个空闲键**（同上列表）。
+- `toggle` 与 `confirm` 不能相同；`talk` 不能和它们的**主键**相同（如 `toggle = "ctrl+f8"` 时 `talk` 不能用 `f8`）。
+- 系统保留的组合（如 Ctrl+W、Win 键组合、Alt+F4）可能被 Windows 先截走，建议用 `Ctrl+Alt+Shift+字母` 或 F 键组合。
+- 连按两次 `Esc` 停止任务、屏幕顶部停止按钮、`Ctrl+C` 是 sayhand 内部写死的，`[hotkeys]` 里没有对应项，插件也改不了。
+
+### 7. 会话记录
+
+「会话记录（来自 sayhand 日志）」读取最近一次运行的 `run-*.jsonl`，整理成：
+
+```text
+启动：deepseek-flash @ deepseek
+会话开始
+你：打开记事本，输入你好
+→ 请求模型（2 张图）
+动作：open_app("notepad")
+← 模型已返回（1200 ms）
+动作：click(...)
+任务结束：done
+会话结束：toggle
+```
+
+- **默认 `log.text = false`**：语音和输入文字只记录字数，记录里显示「（未记录文本，N 字）」。想在记录里看到自己说的话，在设置里勾选「记录对话文本到日志」→ 保存 → 重新开始 sayhand，对新会话生效。
+- 这是**活动日志**，不是模型的完整上下文。历史截图、系统提示词、完整的多轮请求体只存在于 sayhand 进程内存里，没有对外接口，插件读不到也不会伪造。
+- 只回读最近 256 KB 的日志、最多展示最近 200 条事件；日志目录跟随 `settings.toml` 的 `[log] dir`。
+
+### 8. 演练 / 实操与进程生命周期
+
+- 不勾选「允许实际操作电脑」：`sayhand run`，只记录/输出将要执行的动作，不动鼠标键盘。
+- 勾选：`sayhand run --execute`，真的会移动鼠标、敲键盘、点按钮。请先读 sayhand 的[隐私与安全说明](https://github.com/Lenfaa/sayhand#隐私)。
+- DSH 退出、插件卸载时，插件会用 `taskkill /PID <pid> /T /F` 收掉自己启动的 sayhand 进程，避免无人看管的语音会话继续操作电脑。
+- DSH 异常退出留下孤儿进程时，下次加载会通过 `runtime.json` 里的 PID 认出它并允许停止；这种进程没有 stdin 管道，「打字给 sayhand」不可用，停止后重新从面板启动即可。
+
+---
+
+## 配置项对照表
+
+| 设置面板 | `settings.toml` | 备注 |
+| --- | --- | --- |
+| 服务商 | `[model] provider` | `openai` / `deepseek` |
+| 模型 | `[provider.<name>] model` | 需要支持图片输入 |
+| API Key | 同目录 `.env` 的 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` | 不写进 `settings.toml`，不回传界面 |
+| 上下文大小 | `[provider.<name>] keep_tokens` | 1000–1000000 的整数 |
+| 会话记忆 | `[model] session` | 默认 `true` |
+| 截图清晰度 | `[provider.<name>] small_height` | `0` 或 300–1080 |
+| 局部放大图 | `[provider.deepseek] show_press` | 仅 DeepSeek |
+| 半屏放大图 | `[provider.deepseek] halves` | 仅 DeepSeek |
+| 记录对话文本 | `[log] text` | 默认 `false`，涉及隐私 |
+| 快捷键 | `[hotkeys] toggle / confirm / talk` | 见上文规则 |
+| 实操模式 | 命令行 `--execute` | 插件记住上次选择 |
+| 程序目录 | `%DSH_HOME%\sayhand-plugin\.sayhand-prefs.json` | 插件状态文件，不动 sayhand 本体 |
+
+---
+
+## 数据与隐私
+
+- 插件本身**不联网**，唯一的外发请求是你点击「刷新模型列表」时向所选服务商请求 `/models`，使用已保存的 Key 作 Bearer 认证。
+- 语音、屏幕截图由 sayhand 发给**你选择的服务商**（OpenAI 或 DeepSeek）；Live 模式会持续发送声音和屏幕。请阅读 sayhand 的隐私说明。
+- API Key 以明文形式保存在 sayhand 目录的 `.env`（这是 sayhand 自己的设计）；插件只负责写入和判断是否已配置，状态 JSON 与日志中不包含 Key。
+- 会话记录来自本机日志文件；`log.text = true` 时日志会包含你的语音转写与输入文字，请自行保管该目录。
+- 插件状态（上次模式、sayhand 目录、运行 PID）保存在 `%DSH_HOME%\sayhand-plugin\`，卸载插件后可手动删除该目录。
+
+---
+
+## 工作原理
+
+```text
+┌──────────────────────── DeepSeek Harness（Electron / Web）────────────────────────┐
+│                                                                                  │
+│  输入框工具栏                      设置 → 语音控电脑                               │
+│  [🎤 语音控电脑]  ──fetch──┐       ┌─ 状态 / Key / 模型 / 上下文 / 图片 / 快捷键 ┐│
+│         ▲                  ▼       │            /dsh-sayhand/*                  │
+│         │          ┌──────────────────────────────────────────┐                  │
+│         └──────────│ index.js（宿主侧，Node 内置模块，零依赖）    │                  │
+│                    │ 同源校验 · 读写 settings.toml/.env · 进程管理 │                  │
+│                    └───────────────┬──────────────────────────┘                  │
+│                                    │ spawn / stdin / stdout/stderr               │
+└────────────────────────────────────┼─────────────────────────────────────────────┘
+                                     ▼
+                       sayhand.exe run [--execute]
+                       ├─ 全局热键 / 麦克风 / 屏幕截图
+                       ├─ OpenAI Responses API 或 DeepSeek API（视觉模型）
+                       └─ Windows SendInput 鼠标键盘
+```
+
+### 仓库结构
+
+```text
+dsh-sayhand/
+├─ package.json          # DSH 插件清单（dsh.bundle / dsh.client.immediately）
+├─ cordis.patch.yml      # 把插件插入 profile 层栈
+├─ index.js              # 宿主侧：/dsh-sayhand/* 路由、配置读写、进程管理、日志解析
+├─ client.js             # 客户端：设置分区 + 输入框一键开关（window.__ModuleLoader__）
+├─ README.md / README.en.md
+├─ assets/               # 图标与 banner
+└─ LICENSE (MIT)
+```
+
+### 宿主侧 HTTP 接口
+
+全部只挂在 DSH 本机 `webServer` 上，并做同源校验（`Sec-Fetch-Site` / `Origin` 对 `Host`）。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| GET | `/dsh-sayhand/status` | 运行状态、指定目录、Key 是否配置（不返回 Key）、模型与上下文选项、快捷键、最近 160 行运行日志 |
+| POST | `/dsh-sayhand/location` | `{ dir }` 设置并校验 sayhand 程序目录 |
+| POST | `/dsh-sayhand/config` | `{ provider?, key? }` 切换服务商 / 写入 `.env`；运行中拒绝 |
+| POST | `/dsh-sayhand/options` | `{ model, keepTokens, smallHeight, session, logText, showPress?, halves? }` 写入模型、上下文、图片、日志选项 |
+| POST | `/dsh-sayhand/hotkeys` | `{ hotkeys: { toggle, confirm, talk } }` 校验冲突并写入 `[hotkeys]` |
+| POST | `/dsh-sayhand/models` | `{ provider? }` 用已保存的 Key 请求服务商 `/models`，仅返回模型 ID 列表 |
+| POST | `/dsh-sayhand/start` | `{ execute: boolean }` 启动 sayhand |
+| POST | `/dsh-sayhand/stop` | 停止 sayhand（含上次会话遗留的进程） |
+| POST | `/dsh-sayhand/input` | `{ text }` 写进 sayhand stdin |
+| GET | `/dsh-sayhand/transcript` | 解析最近一次 `run-*.jsonl`，返回最近 200 条文字版会话记录 |
+
+---
+
+## 常见问题（FAQ）
+
+**Q：按钮一直是灰的 / 点不动？**
+先看设置面板的状态和运行日志。常见原因：还没装 sayhand、目录不对、没保存 Key、Key 无效、模型不支持图片输入。按钮在读到状态前会禁用，悬停可看具体报错。
+
+**Q：点绿色按钮启动了，但说话它没反应？**
+绿色只表示 sayhand 进程开着。DeepSeek 模式需要先按 `Ctrl+Alt+Shift+F9` 开始会话，再**按住 `F8`** 说话，松开后才会转写；OpenAI 模式要配置 Live 语音（`[provider.openai] live` 非空）。若用 DeepSeek 且一直没反应，确认当前服务商确实是 DeepSeek，并且麦克风被 sayhand 正确识别（terminal 运行 `sayhand.exe check` 看麦克风）。
+
+**Q：刷新模型列表报 401 / 找不到 Key？**
+面板保存的 Key 在 `.env` 里；如果你只把 Key 设在系统环境变量里，模型刷新功能可能读不到。把同一个 Key 也在面板里保存一次即可。OpenAI 订阅（ChatGPT 登录）不走 API Key，请用「自定义模型…」手填。
+
+**Q：现在到底有没有缓存？**
+有 `session = true` 的多轮上下文记忆（默认开）；服务商自己的提示词缓存自动生效、没有开关；本地不缓存截图。详见上文「上下文大小与会话记忆」。
+
+**Q：为什么没有关闭图片的勾选？**
+sayhand 全靠截图看屏幕，关掉图片就无法工作，它没有这个配置项。插件提供了真正存在的图片选项：截图清晰度、`show_press`、`halves`。
+
+**Q：设置里能看到完整的上下文对话吗？**
+不能。完整上下文（含历史截图、系统提示词、请求体）只在 sayhand 内存里，不落盘，也没有对外接口。会话记录面板读取的是日志，默认只能看到字数；勾选「记录对话文本」并重启 sayhand 后可看到你说的话和动作。
+
+**Q：快捷键按了没反应 / 被别的软件截走了？**
+避免用系统保留组合（Ctrl+W、Alt+F4、Win 组合、Ctrl+Shift+Esc 等）；换成 `Ctrl+Alt+F10`、`Ctrl+Shift+F9` 这类。保存后必须重新开始 sayhand 才生效。
+
+**Q：安装后设置里没有「语音控电脑」/ 输入框没有按钮？**
+DSH 桌面版只关窗口可能只是隐藏到托盘。请右键托盘图标 → 退出，再重新打开 DSH。装好或更新插件后都需要完整重启一次。
+
+**Q：我改了 `settings.toml` 里的模型，面板为什么没变？**
+面板在打开时读取一次配置；点一下「刷新」按钮，或收起再打开设置分区即可重新读取。运行中不允许从面板写配置，先停止。
+
+**Q：支持 macOS / Linux 吗？**
+不支持。sayhand 是 Windows 专属（DXGI 截图 + SendInput + Win32 热键）。
+
+---
+
+## 开发与贡献
+
+仓库没有构建步骤，改完源码重启 DSH 即可生效：
+
+```powershell
+git clone https://github.com/lingxiaoyi666-svg/dsh-sayhand.git
+cd dsh-sayhand
+# 本地调试：把仓库链到 `%DSH_HOME%\profiles\desktop\node_modules\dsh-sayhand`，
+# 并在该 profile 的 package.json dependencies + dsh.profile.bundles 里登记；
+# 或者直接 `dsh plugin --profile desktop add <本目录路径>`。
+```
+
+- 宿主侧只用 Node 内置模块（`node:child_process` / `node:fs` / `node:os` / `node:path` / `node:url` 与全局 `fetch`）。
+- 客户端是 DSH 的 `window.__ModuleLoader__.load` 自注册格式，不打包、无顶层 `import`，`require('react')` 由宿主提供。
+- 欢迎提交 Issue / PR：新功能、Bug 修复、文档与英文润色都欢迎。涉及 sayhand 本体的 bug 请去 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand/issues) 反馈。
+- 插件已通过真实 DSH 桌面环境使用验证；发布前用 Node 对 `index.js` / `client.js` 做了语法检查与 mock 路由测试（状态、配置、模型刷新、快捷键校验、会话记录、位置探测）。
+
+---
+
+## License 与致谢
+
+- 本插件：[MIT License](LICENSE) © 2026 lingxiaoyi666-svg
+- [sayhand](https://github.com/Lenfaa/sayhand) © Lenfaa，MIT License —— 没有它就没有这个插件
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —— 宿主平台
+- 插件与 sayhand 官方、DeepSeek 官方均无隶属关系；模型产生的费用由你的服务商账号承担，实操有误操作风险，请先在演练模式确认行为。
