@@ -486,7 +486,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ show: checked }),
           });
           setShowTextInput(r.showTextInput !== false);
-          setNotice(checked ? '顶部文字输入框已打开' : '顶部文字输入框已关闭，默认使用语音');
+          setNotice(checked ? '发送框已打开' : '发送框已关闭，默认使用语音');
         } catch (e) {
           setShowTextInput(!checked);
           setActionErr(msg(e));
@@ -907,17 +907,6 @@ window.__ModuleLoader__.load({
         { style: S.card },
         h('div', { style: S.sectionTitle }, '上下文与回复显示'),
         h(
-          'label',
-          { style: Object.assign({}, checkStyle, { marginBottom: '12px' }) },
-          h('input', {
-            type: 'checkbox',
-            checked: showTextInput,
-            disabled: !!busy,
-            onChange: (e) => toggleTextInput(e.target.checked),
-          }),
-          '显示文字输入框'
-        ),
-        h(
           'div',
           { style: S.row },
           h('span', { style: S.label }, '顶部显示'),
@@ -1244,6 +1233,16 @@ window.__ModuleLoader__.load({
               onClick: exportNow,
             },
             busy === 'export' ? '导出中…' : '导出会话'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, busyAny ? S.disabled : null),
+              disabled: busyAny,
+              onClick: () => toggleTextInput(!showTextInput),
+            },
+            showTextInput ? '关闭发送框' : '开启发送框'
           )
         )
       );
@@ -1257,7 +1256,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'flex-end', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.82 } },
-          h('span', null, '本次运行累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
+          h('span', null, '今日累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
           h('span', null, '缓存命中 ' + (Number(runStats.cachePercent) || 0) + '%')
         )
       );

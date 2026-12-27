@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -803,7 +803,7 @@ function installRoutes(ctx, config) {
     savePrefs({ execute: mode });
     startedAt = Date.now();
 
-    const args = mode ? ['run', '--execute'] : ['run'];
+    const args = mode ? ['run', '--execute', '--start'] : ['run', '--start'];
     const proc = spawn(exePath, args, {
       cwd: dir,
       env: { ...process.env },
@@ -811,7 +811,7 @@ function installRoutes(ctx, config) {
       windowsHide: true,
     });
     child = proc;
-    pushLog(mode ? '启动：sayhand run --execute（实操模式）' : '启动：sayhand run（演练模式）');
+    pushLog(mode ? '启动：sayhand run --execute --start（实操模式，立即就绪）' : '启动：sayhand run --start（演练模式，立即就绪）');
 
     const sink = (prefix) => {
       let buf = '';
@@ -1243,6 +1243,7 @@ function installRoutes(ctx, config) {
       let cached = 0;
       let answers = 0;
       let tokens = 0;
+      const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
       for (const line of fs.readFileSync(costFile, 'utf8').split(/\r?\n/)) {
         if (!line.trim()) continue;
         let j;
@@ -1252,7 +1253,7 @@ function installRoutes(ctx, config) {
           continue;
         }
         const atMs = wallMs(j.at);
-        if (!Number.isFinite(atMs) || atMs < startMs) continue;
+        if (!Number.isFinite(atMs) || String(j.at || '').slice(0, 10) !== today) continue;
         usd += Number(j.usd) || 0;
         const info = j.info || {};
         const model = String(info.model || '').toLowerCase();
@@ -1264,7 +1265,7 @@ function installRoutes(ctx, config) {
           const cachedTokens = Number(u.cached) || 0;
           input += inTokens;
           cached += cachedTokens;
-          tokens = inTokens + (Number(u.out) || 0);
+          if (atMs >= startMs) tokens = inTokens + (Number(u.out) || 0);
         }
         let cost;
         if (isModel && model.includes('deepseek')) {
