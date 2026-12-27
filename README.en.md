@@ -1,22 +1,30 @@
-# DSH Sayhand · Voice Control for Windows
+# Skydive DSH Sayhand · Voice Control for Windows
 
-![DSH Sayhand](assets/banner.png)
+![Skydive DSH Sayhand](assets/banner.png)
 
 **Say it once, and let your Windows desktop do the rest — inside DeepSeek Harness.**
 
 > **Re-creation (二创) based on Lenfaa's sayhand / Attribution**
 >
-> This project is an **unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa**: original author **Lenfaa**, original project **sayhand**, **https://github.com/Lenfaa/sayhand** (MIT License). All credit for sayhand belongs to the original author.
+> **Skydive DSH Sayhand** is maintained by **lingxiaoyi666-svg** as an **unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa**: original author **Lenfaa**, original project **sayhand**, **https://github.com/Lenfaa/sayhand** (MIT License). All credit for sayhand belongs to the original author.
 > This repository only adds DSH integration and packaging as a derivative work; it is not affiliated with or endorsed by Lenfaa.
 
 A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand): a green-glowing one-click toggle next to the chat input, plus a complete settings console for models, reasoning effort, context, hotkeys and session transcripts — no terminal required. The UI follows DSH's own theme tokens, so it looks right in dark and light mode.
 
-[中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
+[中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/issues) · [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases)
 
 ![License](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-4d6bfe?style=flat-square)
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
+![Skydive](https://img.shields.io/badge/Skydive-DSH%20Sayhand-4d6bfe?style=flat-square)
+
+## Quick start (all in one)
+
+1. **Download extended sayhand** from [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases/latest): get `skydive-sayhand-windows-x64.zip` and extract it to a fixed folder such as `D:\Tools\sayhand\`.
+2. **Install the plugin**: in DSH open **Settings → Plugins → Add plugin** and enter `github:lingxiaoyi666-svg/skydive-dsh-sayhand` (or run `dsh plugin --profile desktop add github:lingxiaoyi666-svg/skydive-dsh-sayhand`).
+3. **Restart DSH completely**, open **Settings → 语音控电脑**, choose the sayhand folder, select a vision model, enter your API key and save.
+4. **Use it**: click the **语音控电脑** toggle next to the chat input. Type or attach images in the top bar, or hold the talk hotkey. See [Installation](#installation) and the usage guide for details.
 
 ## New in v1.5.0
 
@@ -63,7 +71,9 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 - 🔐 **Keys never come back to the UI** — they are written only to `.env` in the sayhand folder; the status API reports configured / not configured.
 - 📦 **Zero dependencies, no build step** — two JS files using Node built-ins and the host-provided React.
 
-> The banner is an illustrative mock of the UI.
+![Skydive feature illustration: top input, on-screen reply, and date-specific run log](assets/features.png)
+
+> The banner and feature illustration are mockups of the UI; the real panel follows DSH's theme.
 
 ---
 
@@ -77,24 +87,28 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 | Account | OpenAI API key (supports always-on Live voice) or DeepSeek API key (push-to-talk / typing) |
 | Microphone | Needed for voice; without one you can still type instructions in the panel |
 
-> This repository does **not** bundle sayhand itself.
+> These features use the **Skydive extended sayhand** build (top `/send` input, attachments, arbitrary hotkeys, persistent context and restart repair, draggable replies, colors and `/compact`, `/clear`). Its Windows binary is attached to this repository's [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases), and the modified source is in [`sayhand-extended/`](sayhand-extended/). Stock sayhand 0.1.0 also works, but without the extended input/attachment features.
 
 ---
 
 ## Installation
 
-### 1. Install sayhand
+![One-stop install: download extended sayhand → install the Skydive plugin → enter folder and key → start voice control](assets/install-flow.png)
 
-1. Download `sayhand-<version>-windows-x64.zip` from [sayhand Releases](https://github.com/Lenfaa/sayhand/releases).
-2. Extract it to a fixed directory, e.g. `D:\Tools\sayhand\`.
+### 1. Download Skydive extended sayhand (recommended one-stop path)
+
+1. Download `skydive-sayhand-windows-x64.zip` from this repository's [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases/latest).
+2. Extract it to a fixed directory, e.g. `D:\Tools\sayhand\`. Keep `sayhand.exe`, `libstdc++-6.dll`, `libgcc_s_seh-1.dll` and `libwinpthread-1.dll` together.
 3. Run `.\sayhand.exe check` once there to generate `settings.toml` and `prompts\`, and to verify your microphone and display.
+
+> Prefer to build it yourself? The modified Rust source is in [`sayhand-extended/`](sayhand-extended/), based on Lenfaa's sayhand 0.1.0 (MIT). You can also install stock 0.1.0 from [Lenfaa/sayhand Releases](https://github.com/Lenfaa/sayhand/releases), but the top input, attachments and other extended features will not be available.
 
 ### 2. Install the plugin
 
 **DSH Desktop:** open **Settings → Plugins → Add plugin / Install from GitHub** and enter:
 
 ```text
-github:lingxiaoyi666-svg/dsh-sayhand
+github:lingxiaoyi666-svg/skydive-dsh-sayhand
 ```
 
 Then **fully quit and reopen DSH** (closing the window on Desktop may only hide it to the tray — use the tray icon → Quit).
@@ -102,9 +116,9 @@ Then **fully quit and reopen DSH** (closing the window on Desktop may only hide 
 **CLI:**
 
 ```powershell
-dsh plugin --profile desktop add github:lingxiaoyi666-svg/dsh-sayhand
+dsh plugin --profile desktop add github:lingxiaoyi666-svg/skydive-dsh-sayhand
 # for the web profile:
-dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
+dsh plugin --profile web add github:lingxiaoyi666-svg/skydive-dsh-sayhand
 ```
 
 No build scripts, no third-party dependencies — installing from GitHub source is enough.
@@ -226,7 +240,7 @@ All routes live on DSH's local web server and enforce same-origin (`Sec-Fetch-Si
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/dsh-sayhand/status` | State, folder, key presence (never the key), model/context options, hotkeys, last 160 log lines |
+| GET | `/dsh-sayhand/status` | State, folder, key presence (never the key), model/context options, hotkeys, recent runtime output |
 | POST | `/dsh-sayhand/location` | `{ dir }` validate & store the sayhand folder |
 | POST | `/dsh-sayhand/config` | `{ provider?, key? }` switch provider / write `.env`; refused while running |
 | POST | `/dsh-sayhand/options` | `{ model, effort, keepTokens, session, logText }` |

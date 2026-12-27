@@ -1,22 +1,30 @@
-# DSH Sayhand · 语音控电脑
+# Skydive DSH Sayhand · 语音控电脑
 
-![DSH Sayhand](assets/banner.png)
+![Skydive DSH Sayhand](assets/banner.png)
 
 **在 DeepSeek Harness 里说一句话，让它替你看屏幕、动鼠标、敲键盘。**
 
 > **二创声明 / Attribution**
 >
-> 本项目**基于 Lenfaa 的 sayhand 二创**（非官方 DSH 插件封装）：原作者 **Lenfaa**，原项目 **sayhand**，原仓库：**https://github.com/Lenfaa/sayhand** （MIT License）。感谢原作者！
+> 本项目 **Skydive DSH Sayhand** 由 **lingxiaoyi666-svg** 维护，**基于 Lenfaa 的 sayhand 二创**（非官方 DSH 插件封装）：原作者 **Lenfaa**，原项目 **sayhand**，原仓库：**https://github.com/Lenfaa/sayhand** （MIT License）。感谢原作者！
 > sayhand 本体的全部版权与功劳归 **Lenfaa** 所有；本仓库是基于它的二创作品，只做 DSH 集成与封装，与原作者无隶属关系，也未获原作者背书。
 
 把 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand) 接进 DSH 的原生插件：输入框旁多一个会变绿的一键开关，设置里多一整套控制台——测模型、填 Key、刷模型列表、调思考程度和上下文、改快捷键、看会话记录，全都不用在终端里敲命令。界面颜色跟随 DSH 主题，深色 / 浅色都好看。
 
-[English](README.en.md) · [MIT License](LICENSE) · [问题反馈](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
+[English](README.en.md) · [MIT License](LICENSE) · [问题反馈](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/issues) · [下载 Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases)
 
 ![License](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-4d6bfe?style=flat-square)
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
+![Skydive](https://img.shields.io/badge/Skydive-DSH%20Sayhand-4d6bfe?style=flat-square)
+
+## 一条龙快速开始
+
+1. **下载扩展版 sayhand**：到 [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases/latest) 下载 `skydive-sayhand-windows-x64.zip`，解压到 `D:\Tools\sayhand\` 这类固定目录。
+2. **安装插件**：DSH 的「设置 → 插件 → 添加插件」里填 `github:lingxiaoyi666-svg/skydive-dsh-sayhand`（或命令行 `dsh plugin --profile desktop add github:lingxiaoyi666-svg/skydive-dsh-sayhand`）。
+3. **重启 DSH**：完全退出（含托盘）再打开，进入「设置 → 语音控电脑」，填 sayhand 目录、选视觉模型、填 API Key 并保存。
+4. **开始用**：点输入框旁的「语音控电脑」；可以直接在屏幕顶部打字、发图，也可以按住说话。详细步骤见[安装](#安装)与[使用指南](#使用指南)。
 
 ## v1.5.0 新增
 
@@ -43,7 +51,7 @@
 - **获取可用模型**：自定义 API 弹窗的模型 ID 输入框后面新增「获取可用模型」按钮，用当前填写的 API 地址和密钥请求 `/models`，返回后显示可用模型下拉框；接口明确给出图片能力时会标注「支持图片 / 不支持图片」，没有标注的会提示需查看网关说明。sayhand 需要看屏幕截图，纯文字模型不能正常使用。
 - **会话记录改成对话视图**：像 DSH 聊天窗口一样显示你的消息、AI 回复、可展开的思考过程（reasoning）和工具动作；上下文用量圆环会在每次收到新消息后更新。
 
-> 以上功能依赖配套的 sayhand 扩展版（支持任意热键、上下文持久化、拖动、颜色/位置和 `/compact`、`/clear` 指令）。本仓库当前不附带该扩展版二进制。
+> 以上功能依赖配套的 **Skydive sayhand 扩展版**（支持顶部 `/send` 输入、附件、任意热键、上下文持久化与重启修复、拖动、颜色/位置和 `/compact`、`/clear` 指令）。扩展版二进制随本仓库的 [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases) 提供，修改后的源码在 [`sayhand-extended/`](sayhand-extended/)；也可以只用原版 sayhand 0.1.0，但顶部输入、附件等扩展功能不可用。
 
 ---
 
@@ -64,7 +72,9 @@
 - 🔐 **Key 不回传**：API Key 只写进 sayhand 目录的 `.env`，状态接口只告诉你「已配置 / 未配置」，永远不会把明文发给界面或日志。
 - 📦 **零依赖、免构建**：插件只有两个 JS 文件，全部用 Node 内置模块和 DSH 自带的 React，不需要 `npm install`，不需要编译。
 
-> 上图是界面示意。插件的颜值会随着 DSH 主题变化。
+![Skydive 功能示意图：顶部输入框、屏幕回复和按天运行日志](assets/features.png)
+
+> 上图为功能示意图，实际界面跟随 DSH 主题变化。
 
 ---
 
@@ -78,16 +88,18 @@
 | 账号 | OpenAI API Key（支持持续语音 Live）或 DeepSeek API Key（按住说话 / 打字） |
 | 麦克风 | 语音输入需要；没有麦克风也能用面板里的「打字给 sayhand」 |
 
-> 本插件**不包含** sayhand 本体，也不会替你下载模型或申请 Key。
+> 插件包本身不包含 sayhand；配套的 Skydive 扩展版二进制放在本仓库 [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases)，模型和 API Key 需要你自己申请。
 
 ---
 
 ## 安装
 
-### 第一步：安装 sayhand 本体
+![一条龙安装：下载扩展版 sayhand → 安装 Skydive 插件 → 填目录和 Key → 开始语音控电脑](assets/install-flow.png)
 
-1. 打开 [sayhand Releases](https://github.com/Lenfaa/sayhand/releases)，下载 `sayhand-<版本>-windows-x64.zip`。
-2. 解压到一个固定目录，例如 `D:\Tools\sayhand\`（不要直接在压缩包里运行）。
+### 第一步：下载 Skydive 扩展版 sayhand（一条龙推荐）
+
+1. 打开本仓库的 [Releases](https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/releases/latest)，下载 `skydive-sayhand-windows-x64.zip`。
+2. 解压到一个固定目录，例如 `D:\Tools\sayhand\`（不要直接在压缩包里运行）。确认 `sayhand.exe`、`libstdc++-6.dll`、`libgcc_s_seh-1.dll`、`libwinpthread-1.dll` 在同一层。
 3. 在该目录打开终端运行一次：
 
    ```powershell
@@ -95,6 +107,8 @@
    ```
 
    它会生成 `settings.toml`、`prompts\`，并检查麦克风与显示器。不需要 Rust、Python 或 VC 运行库。
+
+> 想自己编译或审计？修改后的 Rust 源码在 [`sayhand-extended/`](sayhand-extended/)，基于 Lenfaa 的 sayhand 0.1.0（MIT）。也可以从 [Lenfaa/sayhand Releases](https://github.com/Lenfaa/sayhand/releases) 安装原版 0.1.0，但顶部输入、附件、拖动等扩展功能不可用。
 
 ### 第二步：安装插件
 
@@ -104,7 +118,7 @@
 2. 选择「添加插件 / 从 GitHub 安装」，填入：
 
    ```text
-   github:lingxiaoyi666-svg/dsh-sayhand
+   github:lingxiaoyi666-svg/skydive-dsh-sayhand
    ```
 
 3. 安装完成后**完全退出并重新打开 DSH**（桌面版只关窗口可能只是隐藏到托盘，请用托盘图标右键 → 退出）。
@@ -112,9 +126,9 @@
 **方式 B：命令行**
 
 ```powershell
-dsh plugin --profile desktop add github:lingxiaoyi666-svg/dsh-sayhand
+dsh plugin --profile desktop add github:lingxiaoyi666-svg/skydive-dsh-sayhand
 # Web 版 profile 用：
-dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
+dsh plugin --profile web add github:lingxiaoyi666-svg/skydive-dsh-sayhand
 ```
 
 > 插件没有构建脚本、没有第三方依赖，从 GitHub 源码直接安装即可。
@@ -312,13 +326,16 @@ dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
 ### 仓库结构
 
 ```text
-dsh-sayhand/
+skydive-dsh-sayhand/
 ├─ package.json          # DSH 插件清单（dsh.bundle / dsh.client.immediately）
 ├─ cordis.patch.yml      # 把插件插入 profile 层栈
 ├─ index.js              # 宿主侧：/dsh-sayhand/* 路由、配置读写、进程管理、日志解析
 ├─ client.js             # 客户端：设置分区 + 输入框一键开关（window.__ModuleLoader__）
+├─ overlay-input.ps1     # 屏幕顶部输入框（PowerShell + WPF）
+├─ save-dialog.ps1       # 附件选择对话框
+├─ sayhand-extended/     # Skydive 扩展版 sayhand 源码（基于 Lenfaa/sayhand，MIT）
 ├─ README.md / README.en.md
-├─ assets/               # 图标与 banner
+├─ assets/               # 图标、banner、安装流程与功能示意图
 └─ LICENSE (MIT)
 ```
 
@@ -328,7 +345,7 @@ dsh-sayhand/
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | `/dsh-sayhand/status` | 运行状态、指定目录、Key 是否配置（不返回 Key）、模型与上下文选项、快捷键、最近 160 行运行日志 |
+| GET | `/dsh-sayhand/status` | 运行状态、指定目录、Key 是否配置（不返回 Key）、模型与上下文选项、快捷键、最近运行输出 |
 | POST | `/dsh-sayhand/location` | `{ dir }` 设置并校验 sayhand 程序目录 |
 | POST | `/dsh-sayhand/config` | `{ provider?, key? }` 切换服务商 / 写入 `.env`；运行中拒绝 |
 | POST | `/dsh-sayhand/options` | `{ model, effort, keepTokens, session, logText }` 写入模型、思考程度、上下文、日志选项 |
@@ -381,8 +398,8 @@ DSH 桌面版只关窗口可能只是隐藏到托盘。请右键托盘图标 →
 仓库没有构建步骤，改完源码重启 DSH 即可生效：
 
 ```powershell
-git clone https://github.com/lingxiaoyi666-svg/dsh-sayhand.git
-cd dsh-sayhand
+git clone https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand.git
+cd skydive-dsh-sayhand
 # 本地调试：把仓库链到 `%DSH_HOME%\profiles\desktop\node_modules\dsh-sayhand`，
 # 并在该 profile 的 package.json dependencies + dsh.profile.bundles 里登记；
 # 或者直接 `dsh plugin --profile desktop add <本目录路径>`。

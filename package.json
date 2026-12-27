@@ -1,7 +1,7 @@
 {
   "name": "dsh-sayhand",
   "version": "1.5.0",
-  "description": "Unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa (https://github.com/Lenfaa/sayhand): Windows voice control with a one-click toolbar toggle, a settings panel for models, reasoning effort, context and hotkeys, and a session transcript.",
+  "description": "Skydive DSH Sayhand — unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa (https://github.com/Lenfaa/sayhand): Windows voice control with top input, image attachments, draggable replies, persistent memory, a settings console, and date-specific run logs.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -36,11 +36,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lingxiaoyi666-svg/dsh-sayhand.git"
+    "url": "git+https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand.git"
   },
-  "homepage": "https://github.com/lingxiaoyi666-svg/dsh-sayhand#readme",
+  "homepage": "https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand#readme",
   "bugs": {
-    "url": "https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues"
+    "url": "https://github.com/lingxiaoyi666-svg/skydive-dsh-sayhand/issues"
   },
   "author": "lingxiaoyi666-svg",
   "license": "MIT",
@@ -53,9 +53,9 @@
   },
   "dsh": {
     "id": "dsh-sayhand",
-    "name": "语音控电脑 · Sayhand",
+    "name": "Skydive · 语音控电脑",
     "version": "1.5.0",
-    "repo": "lingxiaoyi666-svg/dsh-sayhand",
+    "repo": "lingxiaoyi666-svg/skydive-dsh-sayhand",
     "permissions": "启动/停止本机 sayhand.exe，读写其目录下的 settings.toml 与 .env（保存 API Key），向 sayhand 标准输入发送文字，读取其运行日志以显示会话记录",
     "bundle": {
       "patch": "./cordis.patch.yml"
