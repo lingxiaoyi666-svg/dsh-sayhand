@@ -18,7 +18,7 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
 
-## New in v1.4.2
+## New in v1.4.3
 
 - **Type at the top of the screen**: after starting via the Sayhand toggle, a styled input bar appears at the top center; press Enter or click Send.
 - **Persistent context**: the conversation is saved to `context.json` in the sayhand folder and survives restarts. Added Clear session and Export session (Markdown).
@@ -35,6 +35,7 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 - **Only the cache-hit percentage is reset**: Clear session and Clear logs reset the footer's cache-hit percentage to zero while keeping the cumulative cost; new calls recompute the cache-hit percentage. Previous dates remain available and the raw `costs.jsonl` ledger is not deleted.
 - **Custom API provider**: a Custom API… button after the provider dropdown opens a dialog for Provider ID, API protocol (OpenAI-compatible / DeepSeek-compatible), API URL, model ID, and API key. Add and use writes `settings.toml` / `.env` and adds the provider to the model dropdown. The gateway must support the OpenAI Responses API; a Chat-Completions-only gateway cannot be used directly.
 - **Custom provider selected automatically**: after Add and use succeeds, the active provider switches to the new Provider ID and it appears in the provider dropdown; validation errors are shown inside the dialog instead of behind it.
+- **Fetch available models**: a Fetch available models button after the model ID field in the custom API dialog calls `/models` with the current URL and key, then shows a model dropdown. When the API explicitly reports image capability, options say image-supported / not image-supported; otherwise the dialog tells you to check the gateway documentation. sayhand needs screen images, so text-only models cannot be used properly.
 - **RMB cost and cache stats by date**: DeepSeek usage is priced directly from the official CNY price list, not by multiplying a USD estimate by 7.2. `deepseek-flash` off-peak rates are CNY 0.02 (cache hit), 1 (cache miss), and 4 (output) per million tokens; `deepseek-v4-pro` is 0.15 / 4.5 / 13.5. Beijing weekday peak hours (09:00–12:00, 14:00–18:00) double those rates; ASR is CNY 0.39/hour. Other models fall back to 1 USD ≈ 7.2 CNY. A date selector in the log footer shows the cumulative cost and cache-hit percentage for today, yesterday, and up to 6 days earlier (7 days total), based on `costs.jsonl` including ASR.
 - **Chat-style transcript**: user messages, AI replies, expandable reasoning, and tool actions are rendered like the DSH chat window; the context usage ring updates after new messages.
 

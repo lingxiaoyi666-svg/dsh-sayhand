@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -1149,6 +1149,66 @@ function installRoutes(ctx, config) {
     }
   }
 
+  /** 用自定义 API 的草稿地址和 Key 拉取模型列表，不要求先保存。 */
+  async function fetchCustomModels(body) {
+    let url = String((body && body.url) || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[^\s"']+$/i.test(url)) throw new Error('请先填写 http:// 或 https:// 开头的 API 地址');
+    let key = String((body && body.key) || '').trim();
+    if (!key) {
+      const id = String((body && body.id) || '').trim();
+      if (id) {
+        const envName = keyEnvFor(settingsPath, id);
+        const envMap = parseEnv(readText(envPath));
+        key = process.env[envName] || envMap.get(envName) || '';
+      }
+    }
+    if (!key) throw new Error('请先填写 API 密钥，再获取可用模型');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(url + '/models', {
+        headers: { authorization: 'Bearer ' + key, accept: 'application/json' },
+        signal: ctrl.signal,
+      });
+      const text = await res.text().catch(() => '');
+      if (!res.ok) throw new Error('获取模型列表失败：HTTP ' + res.status + (text ? ' · ' + text.replace(/\s+/g, ' ').slice(0, 200) : ''));
+      let j;
+      try {
+        j = JSON.parse(text);
+      } catch {
+        throw new Error('获取模型列表失败：返回的不是 JSON');
+      }
+      const arr = Array.isArray(j.data) ? j.data : Array.isArray(j.models) ? j.models : [];
+      const visionFrom = (x) => {
+        if (!x || typeof x !== 'object') return null;
+        if (x.vision === true || x.supports_vision === true || (x.capabilities && x.capabilities.vision === true)) return true;
+        if (x.vision === false || x.supports_vision === false || (x.capabilities && x.capabilities.vision === false)) return false;
+        const lists = [x.input_modalities, x.inputModalities, x.architecture && x.architecture.input_modalities, x.architecture && x.architecture.inputModalities, x.modalities && x.modalities.input];
+        for (const l of lists) {
+          if (Array.isArray(l)) return l.map((s) => String(s).toLowerCase()).some((s) => s === 'image' || s === 'images' || s === 'vision');
+        }
+        const modality = String((x.architecture && x.architecture.modality) || '');
+        if (modality) return /image/i.test(modality);
+        return null;
+      };
+      const seen = new Map();
+      for (const x of arr) {
+        const id = typeof x === 'string' ? x : x && (x.id || x.name || x.model);
+        if (typeof id !== 'string' || !id.trim()) continue;
+        const vision = typeof x === 'string' ? null : visionFrom(x);
+        if (!seen.has(id)) seen.set(id, { id, vision });
+      }
+      const models = [...seen.values()].sort((a, b) => a.id.localeCompare(b.id));
+      if (!models.length) throw new Error('服务商返回的模型列表是空的');
+      return { ok: true, models, fetchedAt: Date.now() };
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('获取模型列表超时（15 秒）');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** 读最近一次运行的 JSONL 日志，整理成「你说的话 / 模型动作 / 请求与返回」的会话记录。 */
   function readTranscript(all) {
     if (!dir) {
@@ -1507,6 +1567,11 @@ function installRoutes(ctx, config) {
         writeCustomProvider(body);
         return buildStatus();
       },
+    },
+    {
+      path: '/dsh-sayhand/custom-models',
+      method: 'POST',
+      run: (body) => fetchCustomModels(body),
     },
     {
       path: '/dsh-sayhand/options',

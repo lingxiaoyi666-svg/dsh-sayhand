@@ -262,6 +262,8 @@ window.__ModuleLoader__.load({
       const [customModel, setCustomModel] = useState('');
       const [customKey, setCustomKey] = useState('');
       const [showCustomModal, setShowCustomModal] = useState(false);
+      const [customModels, setCustomModels] = useState([]);
+      const [customModelsBusy, setCustomModelsBusy] = useState(false);
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -393,6 +395,32 @@ window.__ModuleLoader__.load({
         }
       }, [busy, provider, keyInput]);
 
+      const fetchCustomModels = useCallback(async () => {
+        if (busy || customModelsBusy) return;
+        setActionErr('');
+        setNotice('');
+        if (!/^https?:\/\//i.test(customUrl.trim())) {
+          setActionErr('请先填写 http:// 或 https:// 开头的 API 地址');
+          return;
+        }
+        setCustomModelsBusy(true);
+        try {
+          const r = await api(BASE + '/custom-models', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: customUrl.trim(), key: customKey.trim(), id: customId.trim() }),
+          });
+          const list = Array.isArray(r.models) ? r.models : [];
+          setCustomModels(list);
+          if (!list.length) setActionErr('服务商返回的模型列表是空的');
+        } catch (e) {
+          setCustomModels([]);
+          setActionErr(msg(e));
+        } finally {
+          setCustomModelsBusy(false);
+        }
+      }, [busy, customModelsBusy, customUrl, customKey, customId]);
+
       const addCustomProvider = useCallback(async () => {
         if (busy) return;
         beginAction();
@@ -423,6 +451,7 @@ window.__ModuleLoader__.load({
           setModels([]);
           setModelCustom(false);
           setCustomKey('');
+          setCustomModels([]);
           setShowCustomModal(false);
           setNotice('已添加并切换到自定义服务商：' + newId + '，下次启动 sayhand 生效');
         } catch (e) {
@@ -902,7 +931,10 @@ window.__ModuleLoader__.load({
             disabled: running || busyAny,
             spellCheck: false,
             placeholder: 'https://gateway.example/v1',
-            onChange: (e) => setCustomUrl(e.target.value),
+            onChange: (e) => {
+              setCustomUrl(e.target.value);
+              setCustomModels([]);
+            },
           })
         ),
         h(
@@ -917,8 +949,45 @@ window.__ModuleLoader__.load({
             spellCheck: false,
             placeholder: '例如 deepseek-flash',
             onChange: (e) => setCustomModel(e.target.value),
-          })
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, running || busyAny || customModelsBusy ? S.disabled : null),
+              disabled: running || busyAny || customModelsBusy,
+              onClick: fetchCustomModels,
+            },
+            customModelsBusy ? '获取中…' : '获取可用模型'
+          )
         ),
+        customModels.length
+          ? h(
+              'div',
+              { style: Object.assign({}, S.row, { marginTop: '8px' }) },
+              h('span', { style: S.label }, '可用模型'),
+              h(
+                'select',
+                {
+                  style: Object.assign({}, S.select, { flex: '1 1 260px' }),
+                  value: customModels.some((m) => m.id === customModel) ? customModel : '',
+                  disabled: running || busyAny,
+                  onChange: (e) => {
+                    if (e.target.value) setCustomModel(e.target.value);
+                  },
+                },
+                h('option', { value: '', style: OPTION_STYLE }, '选择一个模型…'),
+                ...customModels.map((m) => h('option', { key: m.id, value: m.id, style: OPTION_STYLE }, m.id + (m.vision === true ? ' · 支持图片' : m.vision === false ? ' · 不支持图片' : '')))
+              )
+            )
+          : null,
+        customModels.length
+          ? h(
+              'div',
+              { style: { marginTop: '8px', fontSize: '12px', opacity: 0.7, lineHeight: 1.55 } },
+              '已获取 ' + customModels.length + ' 个模型，其中 ' + customModels.filter((m) => m.vision === true).length + ' 个明确支持图片输入。sayhand 需要看屏幕截图，纯文字模型不能正常使用；列表里没标注的请查看网关说明。'
+            )
+          : null,
         h(
           'div',
           { style: Object.assign({}, S.row, { marginTop: '10px' }) },
