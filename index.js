@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.4';
+const VERSION = '1.3.5';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -40,6 +40,10 @@ function isSayhandDir(d) {
 function cnyRateFor(provider, model) {
   if (provider === 'deepseek') return String(model || '').toLowerCase().includes('pro') ? 150 / 22 : 20 / 3;
   return USD_CNY;
+}
+
+function beijingDateKey(date = new Date()) {
+  return new Date(date.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function cny(text, rate = USD_CNY) {
@@ -1257,8 +1261,8 @@ function installRoutes(ctx, config) {
   }
 
   /** 当前运行的累计花费（人民币）与缓存命中率，来自 sayhand 的 JSONL 日志。 */
-  function readRunStats() {
-    const empty = { usd: 0, cny: 0, cachePercent: 0, answers: 0, tokens: 0 };
+  function readRunStats(dayArg) {
+    const empty = { date: '', usd: 0, cny: 0, cachePercent: 0, answers: 0, tokens: 0 };
     try {
       if (!dir) return empty;
       const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
@@ -1284,7 +1288,7 @@ function installRoutes(ctx, config) {
       let cached = 0;
       let answers = 0;
       let tokens = 0;
-      const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const today = /^\d{4}-\d{2}-\d{2}$/.test(String(dayArg || '')) ? String(dayArg) : beijingDateKey();
       for (const line of fs.readFileSync(costFile, 'utf8').split(/\r?\n/)) {
         if (!line.trim()) continue;
         let j;
@@ -1338,7 +1342,7 @@ function installRoutes(ctx, config) {
         }
         cny += cost;
       }
-      return { usd, cny, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
+      return { date: today, usd, cny, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
     } catch {
       return empty;
     }
@@ -1424,6 +1428,19 @@ function installRoutes(ctx, config) {
       path: '/dsh-sayhand/transcript',
       method: 'GET',
       run: () => readTranscript(true),
+    },
+    {
+      path: '/dsh-sayhand/stats',
+      method: 'GET',
+      run: (_body, request) => {
+        let day = '';
+        try {
+          day = new URL((request && request.url) || '/', 'http://127.0.0.1').searchParams.get('date') || '';
+        } catch {
+          /* 没带日期就返回今天 */
+        }
+        return readRunStats(day);
+      },
     },
     {
       path: '/dsh-sayhand/start',

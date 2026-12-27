@@ -39,6 +39,22 @@ window.__ModuleLoader__.load({
       return e && e.message ? e.message : String(e);
     }
 
+    function beijingDayKey(offsetDays) {
+      const d = new Date(Date.now() + 8 * 3600 * 1000 - (offsetDays || 0) * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function recentDayOptions() {
+      const out = [];
+      for (let i = 0; i < 7; i++) {
+        const key = beijingDayKey(i);
+        const d = new Date(key + 'T00:00:00Z');
+        const label = i === 0 ? '今天' : i === 1 ? '昨天' : (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日';
+        out.push({ key, label });
+      }
+      return out;
+    }
+
     const HOTKEY_PRETTY = {
       ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win',
       enter: 'Enter', esc: 'Esc', tab: 'Tab', space: 'Space', backspace: 'Backspace',
@@ -238,6 +254,8 @@ window.__ModuleLoader__.load({
       const [transcriptBusy, setTranscriptBusy] = useState(false);
       const [usageHover, setUsageHover] = useState(false);
       const [showTextInput, setShowTextInput] = useState(true);
+      const [statsDate, setStatsDate] = useState(beijingDayKey(0));
+      const [pastStats, setPastStats] = useState(null);
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -489,6 +507,21 @@ window.__ModuleLoader__.load({
           setNotice(checked ? '发送框已打开' : '发送框已关闭，默认使用语音');
         } catch (e) {
           setShowTextInput(!checked);
+          setActionErr(msg(e));
+        }
+      }, []);
+
+      const changeStatsDate = useCallback(async (date) => {
+        setStatsDate(date);
+        if (date === beijingDayKey(0)) {
+          setPastStats(null);
+          return;
+        }
+        setActionErr('');
+        try {
+          const r = await api(BASE + '/stats?date=' + encodeURIComponent(date));
+          setPastStats(r);
+        } catch (e) {
           setActionErr(msg(e));
         }
       }, []);
@@ -1273,7 +1306,10 @@ window.__ModuleLoader__.load({
         )
       );
 
+      const todayKey = beijingDayKey(0);
+      const dayOptions = recentDayOptions();
       const runStats = status && status.runStats ? status.runStats : { cny: 0, cachePercent: 0 };
+      const shownStats = statsDate === todayKey ? runStats : pastStats && pastStats.date === statsDate ? pastStats : { cny: 0, cachePercent: 0 };
       const logCard = h(
         'div',
         { style: S.card },
@@ -1281,9 +1317,18 @@ window.__ModuleLoader__.load({
         h('pre', { ref: logRef, style: S.log }, logs.length ? logs.join('\n') : '（暂无输出）'),
         h(
           'div',
-          { style: { display: 'flex', justifyContent: 'flex-end', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.82 } },
-          h('span', null, '今日累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
-          h('span', null, '缓存命中 ' + (Number(runStats.cachePercent) || 0) + '%')
+          { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.86 } },
+          h(
+            'select',
+            {
+              value: statsDate,
+              onChange: (e) => changeStatsDate(e.target.value),
+              style: Object.assign({}, S.select, { width: 'auto', height: '28px', padding: '2px 8px', fontSize: '12.5px' }),
+            },
+            dayOptions.map((d) => h('option', { key: d.key, value: d.key }, d.label + '（' + d.key.slice(5) + '）'))
+          ),
+          h('span', null, '累计 ¥' + (Number(shownStats.cny) || 0).toFixed(4)),
+          h('span', null, '缓存命中 ' + (Number(shownStats.cachePercent) || 0) + '%')
         )
       );
 
