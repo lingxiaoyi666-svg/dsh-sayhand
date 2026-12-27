@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.1.0';
+const VERSION = '1.3.0';
+const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
 const RUNTIME_FILE = path.join(STATE_DIR, 'runtime.json');
@@ -33,6 +34,10 @@ function isSayhandDir(d) {
   } catch {
     return false;
   }
+}
+
+function cny(text) {
+  return String(text).replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => '¥' + (Number(n) * USD_CNY).toFixed(4));
 }
 
 function searchSayhandDir(dir, depth, seen) {
@@ -155,12 +160,6 @@ function normalizeHotkey(kind, raw) {
   const keys = parseCombo(raw);
   const mods = keys.filter((k) => MODIFIER_KEYS.has(k));
   const mains = keys.filter((k) => !MODIFIER_KEYS.has(k));
-  if (kind === 'talk') {
-    if (keys.length !== 1 || mods.length || !SPARE_KEYS.has(mains[0])) {
-      throw new Error('按住说话键只能是不带修饰键的单个键，且不能影响打字：F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps 之一');
-    }
-    return mains[0];
-  }
   if (mains.length !== 1) throw new Error('快捷键需要一个主键（Ctrl/Alt/Shift/Win 之外），例如 ctrl+alt+f10');
   const ordered = ['ctrl', 'alt', 'shift', 'win'].filter((m) => mods.includes(m));
   ordered.push(mains[0]);
@@ -176,10 +175,8 @@ function normalizeHotkeys(input, current) {
     talk: normalizeHotkey('talk', input && input.talk !== undefined ? input.talk : base.talk),
   };
   if (out.toggle === out.confirm) throw new Error('「开始/结束会话」和「确认」不能是同一个快捷键');
-  const talkKey = out.talk;
-  const mainOf = (combo) => combo.split('+').filter((k) => !MODIFIER_KEYS.has(k))[0];
-  if (mainOf(out.toggle) === talkKey || mainOf(out.confirm) === talkKey) {
-    throw new Error('按住说话键不能和开始/结束或确认键共用同一个主键（例如 toggle 用 ctrl+f8 时 talk 不能用 f8）');
+  if (out.talk === out.toggle || out.talk === out.confirm) {
+    throw new Error('按住说话键不能和开始/结束或确认键完全相同（主键相同但修饰键不同是可以的）');
   }
   return out;
 }
@@ -383,7 +380,7 @@ function writeProvider(settingsPath, provider) {
 function readSectionRaw(settingsPath, section, key) {
   let inSection = false;
   const keyRe = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^\\s*' + keyRe + '\\s*=\\s*(.+?)\\s*(?:#.*)?$');
+  const re = new RegExp('^\\s*' + keyRe + '\\s*=\\s*("(?:[^"\\\\]|\\\\.)*"|[^#\\r\\n]*?)\\s*(?:#.*)?$');
   for (const line of readText(settingsPath).split(/\r?\n/)) {
     const h = line.match(/^\s*\[([^\]]+)\]\s*(?:#.*)?$/);
     if (h) {
@@ -481,8 +478,46 @@ function readOptions(settingsPath, provider) {
     effort: readSectionString(settingsPath, sec, 'effort') || base.effort,
     keepTokens: Math.round(readSectionNumber(settingsPath, sec, 'keep_tokens', base.keepTokens)),
     session: readSectionBool(settingsPath, 'model', 'session', true),
-    logText: readSectionBool(settingsPath, 'log', 'text', false),
+    logText: readSectionBool(settingsPath, 'log', 'text', true),
+    persist: readSectionBool(settingsPath, 'context', 'persist', true),
+    autoCompact: readSectionBool(settingsPath, 'context', 'auto_compact', true),
+    compactPercent: Math.round(readSectionNumber(settingsPath, 'context', 'compact_percent', 70)),
+    contextDisplay: readSectionString(settingsPath, 'context', 'display') || 'percent',
+    replyColor: readSectionString(settingsPath, 'appearance', 'reply_color') || '#ffffff',
+    replySize: Math.round(readSectionNumber(settingsPath, 'appearance', 'reply_size', 0)),
+    replyX: Math.round(readSectionNumber(settingsPath, 'appearance', 'reply_x', -1)),
+    replyY: Math.round(readSectionNumber(settingsPath, 'appearance', 'reply_y', -1)),
   };
+}
+
+/** 当前保存的上下文用量（只读文件头，避免每次轮询都解析整份历史）。 */
+function readContextUsage(dir, limit) {
+  let tokens = 0;
+  let persisted = false;
+  try {
+    if (dir) {
+      const file = path.join(dir, 'context.json');
+      const size = fs.statSync(file).size;
+      if (size > 0) {
+        const fd = fs.openSync(file, 'r');
+        let head = '';
+        try {
+          const buf = Buffer.alloc(Math.min(size, 8192));
+          fs.readSync(fd, buf, 0, buf.length, 0);
+          head = buf.toString('utf8');
+        } finally {
+          fs.closeSync(fd);
+        }
+        const m = head.match(/"tokens":(\d+)/);
+        if (m) tokens = Number(m[1]) || 0;
+        persisted = /"id":"[^"]+"/.test(head) && /"items":\[/.test(head);
+      }
+    }
+  } catch {
+    /* 还没有保存过上下文 */
+  }
+  const lim = Math.max(1, Math.round(Number(limit) || 1));
+  return { tokens, limit: lim, percent: Math.min(999, Math.round((tokens / lim) * 100)), persisted };
 }
 
 /** 找某个 provider 的 key_env，例如 openai → OPENAI_API_KEY。 */
@@ -586,12 +621,13 @@ function installRoutes(ctx, config) {
   let mode = prefs0.execute === true || !!(recoveredRuntime && recoveredRuntime.execute === true); // 最近一次启动是否带 --execute
   let startedAt = 0;
   let exitInfo = null;
+  let overlayChild = null;
   /** @type {string[]} */
   let logs = [];
 
   function pushLog(line) {
     for (const raw of String(line).split(/\r?\n/)) {
-      const s = stripAnsi(raw).trimEnd();
+      const s = cny(stripAnsi(raw).trimEnd());
       if (!s) continue;
       logs.push(s);
       if (logs.length > MAX_LOG_LINES) logs.splice(0, logs.length - MAX_LOG_LINES);
@@ -664,6 +700,15 @@ function installRoutes(ctx, config) {
     };
     const pid = livePid();
     const running = !!pid;
+    const options = readOptions(settingsPath, provider);
+    const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+    const contextDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+    const runStats = readRunStats();
+    const contextUsage = readContextUsage(contextDir, options.keepTokens);
+    if (!contextUsage.tokens && runStats.tokens) {
+      contextUsage.tokens = runStats.tokens;
+      contextUsage.percent = Math.min(999, Math.round((runStats.tokens / contextUsage.limit) * 100));
+    }
     return {
       ok: true,
       version: VERSION,
@@ -676,7 +721,10 @@ function installRoutes(ctx, config) {
       keys,
       hotkeys: readHotkeys(settingsPath),
       defaultHotkeys: { ...DEFAULT_HOTKEYS },
-      options: readOptions(settingsPath, provider),
+      options,
+      contextUsage,
+      showTextInput: readPrefs().showTextInput !== false,
+      runStats,
       running,
       pid: pid || null,
       execute: running ? runningMode(pid) : mode,
@@ -687,10 +735,62 @@ function installRoutes(ctx, config) {
     };
   }
 
-  function start(execute) {
+  function stopOverlay() {
+    if (overlayChild && overlayChild.pid) {
+      try {
+        execFile('taskkill', ['/PID', String(overlayChild.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      } catch {
+        /* 忽略 */
+      }
+    }
+    overlayChild = null;
+  }
+
+  function startOverlay(origin) {
+    stopOverlay();
+    if (readPrefs().showTextInput === false) return;
+    const script = path.join(PLUGIN_DIR, 'overlay-input.ps1');
+    if (!origin || !fs.existsSync(script)) return;
+    const shells = [process.env.DSH_PWSH, 'D:\\PowerShell\\7\\pwsh.exe', 'pwsh.exe', 'powershell.exe'].filter(Boolean);
+    const shell = shells.find((x) => (x.includes('\\') ? fs.existsSync(x) : true));
+    try {
+      overlayChild = spawn(shell, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script, '-BaseUrl', origin], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      overlayChild.on('error', () => {
+        overlayChild = null;
+      });
+      overlayChild.on('exit', () => {
+        overlayChild = null;
+      });
+    } catch {
+      overlayChild = null;
+    }
+  }
+
+  function start(execute, origin) {
     if (!dir || !isSayhandDir(dir)) throw new Error('还没找到 sayhand.exe：请先安装 sayhand，并在面板「运行状态」里填写它的程序目录');
     if (!fs.existsSync(exePath)) throw new Error('找不到 sayhand.exe：' + exePath);
     if (livePid()) throw new Error('sayhand 已经在运行，先停止再启动');
+    try {
+      writeSectionEntries(settingsPath, 'log', [{ key: 'text', literal: 'true' }]);
+      const o = readOptions(settingsPath, readProvider(settingsPath));
+      writeSectionEntries(settingsPath, 'context', [
+        { key: 'persist', literal: 'true' },
+        { key: 'auto_compact', literal: o.autoCompact ? 'true' : 'false' },
+        { key: 'compact_percent', literal: String(o.compactPercent) },
+        { key: 'display', literal: JSON.stringify(o.contextDisplay) },
+      ]);
+      writeSectionEntries(settingsPath, 'appearance', [
+        { key: 'reply_color', literal: JSON.stringify(o.replyColor || '#ffffff') },
+        { key: 'reply_size', literal: String(o.replySize) },
+        { key: 'reply_x', literal: '-1' },
+        { key: 'reply_y', literal: '-1' },
+      ]);
+    } catch {
+      /* 日志文本写不进去不影响启动 */
+    }
     logs = [];
     exitInfo = null;
     mode = execute === true;
@@ -732,6 +832,7 @@ function installRoutes(ctx, config) {
       exitInfo = { code: null, signal: null, at: Date.now(), error: String(e && e.message ? e.message : e) };
       if (child === proc) child = null;
       clearRuntime(proc.pid);
+      stopOverlay();
     });
 
     proc.on('exit', (code, signal) => {
@@ -739,9 +840,11 @@ function installRoutes(ctx, config) {
       exitInfo = { code: code == null ? null : code, signal: signal || null, at: Date.now() };
       if (child === proc) child = null;
       clearRuntime(proc.pid);
+      stopOverlay();
     });
 
     if (proc.pid) saveRuntime(proc.pid, mode);
+    startOverlay(origin);
   }
 
   function killTree(pid) {
@@ -753,6 +856,7 @@ function installRoutes(ctx, config) {
   }
 
   async function stop() {
+    stopOverlay();
     const pid = livePid();
     if (!pid) return { stopped: false };
     pushLog('停止：taskkill /PID ' + pid + ' /T /F');
@@ -762,14 +866,20 @@ function installRoutes(ctx, config) {
     return { stopped: true };
   }
 
-  function sendInput(text) {
+  function sendInput(text, files) {
     const t = String(text == null ? '' : text).replace(/[\r\n]+/g, ' ').trim();
-    if (!t) throw new Error('内容为空');
+    const list = Array.isArray(files) ? files.map((x) => String(x)).filter(Boolean) : [];
+    if (!t && !list.length) throw new Error('内容为空');
     if (!child || !child.stdin || child.stdin.destroyed || !child.stdin.writable) {
       throw new Error('当前 sayhand 不是由本插件启动的，无法输入文字。请先点「停止」，再从面板点「开始」。');
     }
-    child.stdin.write(t + '\n');
-    pushLog('> ' + t);
+    if (list.length) {
+      child.stdin.write('/send ' + JSON.stringify({ text: t, files: list }) + '\n');
+      pushLog('> [附件 ' + list.length + '] ' + t);
+    } else {
+      child.stdin.write(t + '\n');
+      pushLog('> ' + t);
+    }
     return true;
   }
 
@@ -815,8 +925,8 @@ function installRoutes(ctx, config) {
     }
     if (body.keepTokens !== undefined) {
       const n = Number(body.keepTokens);
-      if (!Number.isInteger(n) || n < 1000 || n > 1000000) {
-        throw new Error('上下文大小 keep_tokens 需为 1000–1000000 的整数');
+      if (!Number.isInteger(n) || n < 1000 || n > 10000000) {
+        throw new Error('上下文大小 keep_tokens 需为 1000–10000000 的整数');
       }
       next.keepTokens = n;
     }
@@ -826,8 +936,46 @@ function installRoutes(ctx, config) {
       if (!allowed.includes(e)) throw new Error('思考程度 effort 只支持：' + allowed.join(' / '));
       next.effort = e;
     }
-    if (body.session !== undefined) next.session = body.session === true || body.session === 'true';
-    if (body.logText !== undefined) next.logText = body.logText === true || body.logText === 'true';
+    // 这些选项不再单独暴露：多轮记忆、跨重启持久化、日志文本始终开启，导出和恢复才能可靠工作。
+    next.session = true;
+    next.logText = true;
+    next.persist = true;
+    if (body.autoCompact !== undefined) next.autoCompact = body.autoCompact === true || body.autoCompact === 'true';
+    if (body.compactPercent !== undefined) {
+      const n = Number(body.compactPercent);
+      if (!Number.isFinite(n) || n < 5 || n > 100) throw new Error('自动压缩阈值需为 5–100 的百分比');
+      next.compactPercent = Math.round(n);
+    }
+    if (body.contextDisplay !== undefined) {
+      const d = String(body.contextDisplay);
+      if (!['off', 'percent', 'tokens', 'both'].includes(d)) throw new Error('上下文显示只支持 off / percent / tokens / both');
+      next.contextDisplay = d;
+    }
+    if (body.replyColor !== undefined) {
+      const c = String(body.replyColor || '').trim();
+      if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new Error('回复文字颜色需为 #RRGGBB');
+      next.replyColor = c || '#ffffff';
+    }
+    if (body.replySize !== undefined) {
+      const n = Number(body.replySize);
+      if (!Number.isFinite(n) || (n !== 0 && (n < 8 || n > 72))) throw new Error('回复字体大小需为 0（原版）或 8–72 像素');
+      next.replySize = Math.round(n);
+    }
+    if (body.replyX !== undefined || body.replyY !== undefined) {
+      const x = Math.round(Number(body.replyX !== undefined ? body.replyX : next.replyX));
+      const y = Math.round(Number(body.replyY !== undefined ? body.replyY : next.replyY));
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < -1 || y < -1 || x > 20000 || y > 20000) throw new Error('回复位置需为 -1（自动）或 0–20000 的像素坐标');
+      if (x < 0 || y < 0) {
+        next.replyX = -1;
+        next.replyY = -1;
+      } else {
+        next.replyX = x;
+        next.replyY = y;
+      }
+    }
+    // 位置不再暴露在设置里：始终自动，用户拖动后的位置由运行中的 sayhand 记住。
+    next.replyX = -1;
+    next.replyY = -1;
     const sec = 'provider.' + provider;
     const entries = [
       { key: 'model', literal: JSON.stringify(next.model) },
@@ -837,6 +985,18 @@ function installRoutes(ctx, config) {
     writeSectionEntries(settingsPath, sec, entries);
     writeSectionEntries(settingsPath, 'model', [{ key: 'session', literal: next.session ? 'true' : 'false' }]);
     writeSectionEntries(settingsPath, 'log', [{ key: 'text', literal: next.logText ? 'true' : 'false' }]);
+    writeSectionEntries(settingsPath, 'context', [
+      { key: 'persist', literal: next.persist ? 'true' : 'false' },
+      { key: 'auto_compact', literal: next.autoCompact ? 'true' : 'false' },
+      { key: 'compact_percent', literal: String(next.compactPercent) },
+      { key: 'display', literal: JSON.stringify(next.contextDisplay) },
+    ]);
+    writeSectionEntries(settingsPath, 'appearance', [
+      { key: 'reply_color', literal: JSON.stringify(next.replyColor) },
+      { key: 'reply_size', literal: String(next.replySize) },
+      { key: 'reply_x', literal: String(next.replyX) },
+      { key: 'reply_y', literal: String(next.replyY) },
+    ]);
     return readOptions(settingsPath, provider);
   }
 
@@ -879,7 +1039,7 @@ function installRoutes(ctx, config) {
   }
 
   /** 读最近一次运行的 JSONL 日志，整理成「你说的话 / 模型动作 / 请求与返回」的会话记录。 */
-  function readTranscript() {
+  function readTranscript(all) {
     if (!dir) {
       return { ok: true, file: null, textEnabled: false, entries: [], note: '还没有找到 sayhand 目录，先在「运行状态」里填写 sayhand.exe 所在的目录' };
     }
@@ -896,64 +1056,203 @@ function installRoutes(ctx, config) {
       /* 目录不存在 = 还没运行过 */
     }
     if (!files.length) return { ok: true, file: null, textEnabled, entries: [], note: '还没有运行日志' };
-    const file = files[0];
-    const size = fs.statSync(file.full).size;
-    const start = Math.max(0, size - 256 * 1024);
-    const fd = fs.openSync(file.full, 'r');
-    let chunk = '';
-    try {
-      const buf = Buffer.alloc(size - start);
-      fs.readSync(fd, buf, 0, buf.length, start);
-      chunk = buf.toString('utf8');
-    } finally {
-      fs.closeSync(fd);
-    }
-    const lines = chunk.split(/\r?\n/);
-    if (start > 0) lines.shift();
+    const chosen = all ? files.slice(0, 30).reverse() : [files[0]];
+    const prefs = readPrefs();
+    const clearedAt = Number(prefs.clearedAt || 0);
+    const clearFile = String(prefs.clearFile || '');
+    const clearT = Number(prefs.clearT || 0);
     const textOf = (v) => {
       if (typeof v === 'string') return v;
       if (v && typeof v.chars === 'number') return '（未记录文本，' + v.chars + ' 字）';
       return '（无文本）';
     };
     const entries = [];
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let j;
+    const raw = [];
+    for (const file of chosen) {
+      if (clearedAt && file.mtimeMs < clearedAt - 2000) continue;
+      const size = fs.statSync(file.full).size;
+      const start = Math.max(0, size - (all ? 2 * 1024 * 1024 : 256 * 1024));
+      const fd = fs.openSync(file.full, 'r');
+      let chunk = '';
       try {
-        j = JSON.parse(line);
-      } catch {
-        continue;
+        const buf = Buffer.alloc(size - start);
+        fs.readSync(fd, buf, 0, buf.length, start);
+        chunk = buf.toString('utf8');
+      } finally {
+        fs.closeSync(fd);
       }
-      const ev = j.ev;
-      let text = null;
-      if (ev === 'heard' || ev === 'said') text = '你：' + textOf(j.text);
-      else if (ev === 'live_said') text = '你（Live）：' + textOf(j.text);
-      else if (ev === 'call') {
-        if (typeof j.action === 'string') text = '动作：' + j.action;
-        else if (j.action && typeof j.action === 'object') {
-          text = '动作：' + (j.action.name || '?') + '（内容未记录，' + (j.action.chars || 0) + ' 字）';
+      const lines = chunk.split(/\r?\n/);
+      if (start > 0) lines.shift();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let j;
+        try {
+          j = JSON.parse(line);
+        } catch {
+          continue;
         }
-      } else if (ev === 'ask') {
-        text = '→ 请求模型' + (j.quick ? '（快速文本）' : '（' + (j.images || 0) + ' 张图）');
-      } else if (ev === 'answered') {
-        text = '← 模型已返回' + (j.ms !== undefined ? '（' + j.ms + ' ms）' : '');
-      } else if (ev === 'ask_failed') text = '✗ 请求失败：' + (j.error || '');
-      else if (ev === 'task_end') text = '任务结束：' + (j.why || '');
-      else if (ev === 'session_open') text = '会话开始';
-      else if (ev === 'session_closed') text = '会话结束：' + (j.why || '');
-      else if (ev === 'start') text = '启动：' + (j.model || '') + ' @ ' + (j.provider || '');
-      else if (ev === 'exit') text = '退出';
-      else if (ev === 'confirm_asked') text = '等待确认：' + textOf(j.what);
-      else if (ev === 'confirm_answer') text = '确认：' + (j.yes ? '同意' : '拒绝');
-      if (text !== null) entries.push({ t: j.t, ev, text });
+        if (file.name === clearFile && typeof j.t === 'number' && j.t <= clearT) continue;
+        raw.push(j);
+        const ev = j.ev;
+        let text = null;
+        if (ev === 'heard' || ev === 'said') text = '你：' + textOf(j.text);
+        else if (ev === 'live_said') text = '你（Live）：' + textOf(j.text);
+        else if (ev === 'call') {
+          if (typeof j.action === 'string') text = '动作：' + j.action;
+          else if (j.action && typeof j.action === 'object') {
+            text = '动作：' + (j.action.name || '?') + '（内容未记录，' + (j.action.chars || 0) + ' 字）';
+          }
+        } else if (ev === 'ask') {
+          text = '→ 请求模型' + (j.quick ? '（快速文本）' : '（' + (j.images || 0) + ' 张图）');
+        } else if (ev === 'answered') {
+          text = '← 模型已返回' + (j.ms !== undefined ? '（' + j.ms + ' ms）' : '');
+        } else if (ev === 'ask_failed') text = '✗ 请求失败：' + (j.error || '');
+        else if (ev === 'task_end') text = '任务结束：' + (j.why || '');
+        else if (ev === 'session_open') text = '会话开始';
+        else if (ev === 'session_closed') text = '会话结束：' + (j.why || '');
+        else if (ev === 'start') text = '启动：' + (j.model || '') + ' @ ' + (j.provider || '');
+        else if (ev === 'exit') text = '退出';
+        else if (ev === 'confirm_asked') text = '等待确认：' + textOf(j.what);
+        else if (ev === 'confirm_answer') text = '确认：' + (j.yes ? '同意' : '拒绝');
+        if (text !== null) entries.push({ t: j.t, ev, text });
+      }
+    }
+    const contextCalls = [];
+    try {
+      const saved = JSON.parse(fs.readFileSync(path.join(logDir, 'context.json'), 'utf8'));
+      let pending = [];
+      for (const s of saved.items || []) {
+        let o;
+        try {
+          o = typeof s === 'string' ? JSON.parse(s) : s;
+        } catch {
+          continue;
+        }
+        if (o.type === 'reasoning') {
+          const txt = (o.content || []).filter((c) => c && (c.type === 'reasoning_text' || typeof c.text === 'string')).map((c) => c.text || '').join('\n').trim();
+          if (txt) pending.push(txt);
+        } else if (o.type === 'function_call') {
+          let args = o.arguments;
+          try {
+            args = typeof args === 'string' ? JSON.parse(args) : args;
+          } catch {
+            /* 保留原始字符串 */
+          }
+          contextCalls.push({ name: o.name || 'action', args, reasoning: pending.join('\n\n'), output: '' });
+          pending = [];
+        } else if (o.type === 'function_call_output') {
+          const last = [...contextCalls].reverse().find((c) => !c.output);
+          if (last) last.output = String(o.output == null ? '' : o.output);
+        } else if (o.role === 'user') {
+          pending = [];
+        }
+      }
+    } catch {
+      /* 没有 context.json 时只用日志里的动作文本 */
+    }
+    const messages = [];
+    let ci = 0;
+    for (const j of raw) {
+      const ev = j.ev;
+      if (ev === 'said' || ev === 'live_said') {
+        messages.push({ role: 'user', text: textOf(j.text) });
+      } else if (ev === 'call') {
+        const rawAction = typeof j.action === 'string' ? j.action : JSON.stringify(j.action || '');
+        if (rawAction === 'wait(User)') continue;
+        const nameMatch = rawAction.match(/^([a-z_]+)/);
+        const lname = nameMatch ? nameMatch[1] : '';
+        let idx = -1;
+        for (let k = ci; k < contextCalls.length; k++) {
+          if (contextCalls[k].name === lname) {
+            idx = k;
+            break;
+          }
+        }
+        const call = idx >= 0 ? contextCalls[idx] : null;
+        if (idx >= 0) ci = idx + 1;
+        const name = call ? call.name : lname || 'action';
+        const args = call ? call.args : null;
+        const reasoning = call ? call.reasoning : '';
+        if (name === 'reply') {
+          let text = args && typeof args === 'object' ? String(args.text || '') : '';
+          if (!text) {
+            const m = rawAction.match(/^reply\(("(?:[^"\\]|\\.)*")/);
+            if (m) {
+              try {
+                text = JSON.parse(m[1]);
+              } catch {
+                text = m[1];
+              }
+            }
+          }
+          messages.push({ role: 'assistant', kind: 'reply', text: text || rawAction, reasoning });
+        } else {
+          messages.push({ role: 'assistant', kind: 'action', name, args: args != null ? args : rawAction, reasoning, output: call ? call.output : '' });
+        }
+      } else if (ev === 'task_end') {
+        messages.push({ role: 'system', text: '任务结束：' + (j.why || '') });
+      } else if (ev === 'session_open') {
+        messages.push({ role: 'system', text: '会话开始' });
+      } else if (ev === 'session_closed') {
+        messages.push({ role: 'system', text: '会话结束：' + (j.why || '') });
+      } else if (ev === 'compact' || ev === 'anew' || ev === 'session_clear') {
+        messages.push({ role: 'system', text: ev === 'compact' ? '上下文已压缩' : ev === 'anew' ? '上下文已重置' : '会话已清空' });
+      }
     }
     return {
       ok: true,
-      file: file.name,
+      file: all ? chosen.map((f) => f.name).join(', ') : files[0].name,
       textEnabled,
-      entries: entries.slice(-200),
-      truncated: entries.length > 200,
+      entries: all ? entries.slice(-5000) : entries.slice(-200),
+      messages: messages.slice(-500),
+      truncated: entries.length > (all ? 5000 : 200),
     };
+  }
+
+  /** 当前运行的累计花费（人民币）与缓存命中率，来自 sayhand 的 JSONL 日志。 */
+  function readRunStats() {
+    const empty = { usd: 0, cny: 0, cachePercent: 0, answers: 0, tokens: 0 };
+    try {
+      if (!dir) return empty;
+      const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+      const logDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+      const files = fs.readdirSync(logDir)
+        .filter((n) => /^run-\d{8}-\d{6}-\d+(?:\.\d+)?\.jsonl$/.test(n))
+        .map((n) => ({ name: n, full: path.join(logDir, n), mtimeMs: fs.statSync(path.join(logDir, n)).mtimeMs }))
+        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      if (!files.length) return empty;
+      const prefs = readPrefs();
+      const clearedAt = Number(prefs.clearedAt || 0);
+      const clearFile = String(prefs.clearFile || '');
+      const clearT = Number(prefs.clearT || 0);
+      let usd = 0;
+      let input = 0;
+      let cached = 0;
+      let answers = 0;
+      let tokens = 0;
+      const lines = fs.readFileSync(files[0].full, 'utf8').split(/\r?\n/);
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let j;
+        try {
+          j = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (files[0].name === clearFile && typeof j.t === 'number' && j.t <= clearT) continue;
+        if (j.ev === 'answered') {
+          usd += Number(j.usd) || 0;
+          answers += 1;
+          tokens = Number(j.tokens) || tokens;
+          const u = j.usage || {};
+          input += Number(u.in) || 0;
+          cached += Number(u.cached) || 0;
+        }
+      }
+      return { usd, cny: usd * USD_CNY, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
+    } catch {
+      return empty;
+    }
   }
 
   function setLocation(input) {
@@ -978,6 +1277,22 @@ function installRoutes(ctx, config) {
     exitInfo = null;
     savePrefs({ sayhandDir: dir });
     return dir;
+  }
+
+  function chooseSavePath(defaultName) {
+    return new Promise((resolve, reject) => {
+      const script = path.join(PLUGIN_DIR, 'save-dialog.ps1');
+      const shells = [process.env.DSH_PWSH, 'D:\\PowerShell\\7\\pwsh.exe', 'pwsh.exe', 'powershell.exe'].filter(Boolean);
+      const shell = shells.find((x) => (x.includes('\\') ? fs.existsSync(x) : true));
+      if (!shell || !fs.existsSync(script)) return reject(new Error('找不到保存对话框脚本'));
+      execFile(shell, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-DefaultName', defaultName], { windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
+        if (err) {
+          if (err.code === 2) return resolve('');
+          return reject(new Error(String(stderr || err.message || err).trim()));
+        }
+        resolve(String(stdout || '').trim());
+      });
+    });
   }
 
   const routes = [
@@ -1019,13 +1334,14 @@ function installRoutes(ctx, config) {
     {
       path: '/dsh-sayhand/transcript',
       method: 'GET',
-      run: () => readTranscript(),
+      run: () => readTranscript(false),
     },
     {
       path: '/dsh-sayhand/start',
       method: 'POST',
-      run: (body) => {
-        start(body.execute === true);
+      run: (body, request) => {
+        const host = request && request.headers && (request.headers.host || request.headers['x-forwarded-host']);
+        start(body.execute === true, host ? 'http://' + host : '');
         return buildStatus();
       },
     },
@@ -1049,8 +1365,102 @@ function installRoutes(ctx, config) {
       path: '/dsh-sayhand/input',
       method: 'POST',
       run: (body) => {
-        sendInput(body.text);
+        sendInput(body.text, body.files);
         return buildStatus();
+      },
+    },
+    {
+      path: '/dsh-sayhand/compact',
+      method: 'POST',
+      run: () => {
+        if (!livePid()) throw new Error('sayhand 还没有运行');
+        sendInput('/compact');
+        return { ok: true };
+      },
+    },
+    {
+      path: '/dsh-sayhand/input-box',
+      method: 'POST',
+      run: (body, request) => {
+        const show = body.show !== false;
+        savePrefs({ showTextInput: show });
+        if (!show) stopOverlay();
+        else if (livePid()) {
+          const headers = (request && request.headers) || {};
+          const host = headers.host || headers['x-forwarded-host'] || '127.0.0.1:37850';
+          startOverlay('http://' + host);
+        }
+        return { ok: true, showTextInput: show };
+      },
+    },
+    {
+      path: '/dsh-sayhand/clear',
+      method: 'POST',
+      run: () => {
+        let clearFile = '';
+        let clearT = 0;
+        try {
+          const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+          const logDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+          const files = fs.readdirSync(logDir)
+            .filter((n) => /^run-\d{8}-\d{6}-\d+(?:\.\d+)?\.jsonl$/.test(n))
+            .map((n) => ({ name: n, full: path.join(logDir, n), mtimeMs: fs.statSync(path.join(logDir, n)).mtimeMs }))
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
+          if (files.length) {
+            clearFile = files[0].name;
+            const lines = fs.readFileSync(files[0].full, 'utf8').split(/\r?\n/).reverse();
+            for (const line of lines) {
+              try {
+                const j = JSON.parse(line);
+                if (typeof j.t === 'number') {
+                  clearT = j.t;
+                  break;
+                }
+              } catch {
+                /* 继续往前找 */
+              }
+            }
+          }
+        } catch {
+          /* 没有日志时只按时间过滤 */
+        }
+        if (livePid()) sendInput('/clear');
+        else if (dir) {
+          try {
+            const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+            const logDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+            fs.unlinkSync(path.join(logDir, 'context.json'));
+          } catch {
+            /* 本来就没有 */
+          }
+        }
+        logs = [];
+        savePrefs({ clearedAt: Date.now(), clearFile, clearT });
+        return { ok: true };
+      },
+    },
+    {
+      path: '/dsh-sayhand/export',
+      method: 'POST',
+      run: async () => {
+        const tr = readTranscript(true);
+        const stamp = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const name = 'sayhand-session-' + stamp.getFullYear() + pad(stamp.getMonth() + 1) + pad(stamp.getDate()) + '-' + pad(stamp.getHours()) + pad(stamp.getMinutes()) + pad(stamp.getSeconds()) + '.md';
+        const lines = ['# sayhand 会话导出', '', '- 导出时间：' + stamp.toLocaleString('zh-CN'), '- sayhand 目录：' + (dir || '未知'), '- 日志文件：' + (tr.file || '无'), ''];
+        if (!tr.entries.length) lines.push('（暂无会话记录）');
+        for (const e of tr.entries) lines.push('- ' + (e.t ? e.t + ' ' : '') + e.text);
+        lines.push('');
+        const outPath = await chooseSavePath(name);
+        if (!outPath) return { ok: true, canceled: true, count: tr.entries.length };
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, lines.join('\n'), 'utf8');
+        try {
+          spawn('explorer.exe', ['/select,' + outPath], { detached: true, stdio: 'ignore' }).unref();
+        } catch {
+          /* 打开文件夹失败不影响导出结果 */
+        }
+        return { ok: true, path: outPath, count: tr.entries.length };
       },
     },
   ];
@@ -1075,7 +1485,7 @@ function installRoutes(ctx, config) {
                   if (raw) body = JSON.parse(raw);
                   if (!body || typeof body !== 'object' || Array.isArray(body)) body = {};
                 }
-                const result = await spec.run(body);
+                const result = await spec.run(body, request);
                 sendJson(response, 200, result);
               } catch (e) {
                 const msg = e && e.message ? e.message : String(e);
@@ -1093,6 +1503,7 @@ function installRoutes(ctx, config) {
       // 插件卸载 / DSH 退出时收掉自己起的子进程，避免无人看管的语音会话继续操作电脑。
       return () => {
         const pid = child && child.pid ? child.pid : null;
+        stopOverlay();
         savePrefs({ execute: mode });
         if (!pid) return;
         try {

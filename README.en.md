@@ -18,6 +18,21 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
 
+## New in v1.3.0
+
+- **Type at the top of the screen**: after starting via the Sayhand toggle, a styled input bar appears at the top center; press Enter or click Send.
+- **Persistent context**: the conversation is saved to `context.json` in the sayhand folder and survives restarts. Added Clear session and Export session (Markdown).
+- **Context compression**: manual compression plus automatic compression with an adjustable percentage threshold and an on-screen notice.
+- **Context display**: choose percentage, tokens/limit, both, or off at the top of the screen.
+- **Reply appearance**: set the reply text color and font size; original color and size are kept when unset. Position is automatic (dragging remembers the new position).
+- **Draggable replies**: drag an AI reply with the mouse; the next reply starts where you left it.
+- **Attachments in the top input**: attach images (PNG/JPG/WebP/BMP/GIF) and text files; images are sent to the vision model with the message and text files are included as context. This needs the matching extended sayhand build with the `/send` attachment protocol.
+- **Optional text input**: a new "Show text input" switch turns the top bar off; sayhand then starts in voice-only mode.
+- **RMB cost and cache stats**: dollar amounts in the run log are converted at 1 USD ≈ 7.2 CNY; the log footer shows cumulative cost and cache-hit percentage.
+- **Chat-style transcript**: user messages, AI replies, expandable reasoning, and tool actions are rendered like the DSH chat window; the context usage ring updates after new messages.
+
+> These features require the matching extended sayhand build (arbitrary hotkeys, persistent context, dragging, color/position, `/compact` and `/clear`). This repository does not currently ship that binary.
+
 ---
 
 ## Why this plugin

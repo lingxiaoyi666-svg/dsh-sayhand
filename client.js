@@ -87,11 +87,6 @@ window.__ModuleLoader__.load({
       if (e.altKey) mods.push('alt');
       if (e.shiftKey) mods.push('shift');
       if (e.metaKey) mods.push('win');
-      if (kind === 'talk') {
-        if (mods.length) return { error: '按住说话键不能带修饰键，请松开修饰键只按一个空闲键（F1–F24、Insert、Pause 等）' };
-        if (!SPARE_MAIN.has(main)) return { error: '这个键会影响打字，不能作为按住说话键；请用 F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock 或 Apps' };
-        return { value: main };
-      }
       return { value: mods.concat([main]).join('+') };
     }
 
@@ -238,8 +233,11 @@ window.__ModuleLoader__.load({
       const [models, setModels] = useState([]);
       const [modelsBusy, setModelsBusy] = useState(false);
       const [modelCustom, setModelCustom] = useState(false);
+      const [keepCustom, setKeepCustom] = useState(false);
       const [transcript, setTranscript] = useState(null);
       const [transcriptBusy, setTranscriptBusy] = useState(false);
+      const [usageHover, setUsageHover] = useState(false);
+      const [showTextInput, setShowTextInput] = useState(true);
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -257,6 +255,7 @@ window.__ModuleLoader__.load({
             setHkDraft(r.hotkeys ? { ...r.hotkeys } : null);
             setOptDraft(r.options ? { ...r.options } : null);
             setDirInput(r.dir || '');
+            setShowTextInput(r.showTextInput !== false);
           }
           return r;
         } catch (e) {
@@ -467,7 +466,7 @@ window.__ModuleLoader__.load({
           setStatus(r);
           setOptDraft(r.options ? { ...r.options } : optDraft);
           setModelCustom(false);
-          setNotice('模型、上下文与图片设置已保存，重新开始 sayhand 后生效');
+          setNotice('设置已保存，重新开始 sayhand 后生效');
           refreshTranscript();
         } catch (e) {
           setActionErr(msg(e));
@@ -475,6 +474,69 @@ window.__ModuleLoader__.load({
           setBusy('');
         }
       }, [busy, optDraft, refreshTranscript]);
+
+      const toggleTextInput = useCallback(async (checked) => {
+        setActionErr('');
+        setNotice('');
+        setShowTextInput(checked);
+        try {
+          const r = await api(BASE + '/input-box', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ show: checked }),
+          });
+          setShowTextInput(r.showTextInput !== false);
+          setNotice(checked ? '顶部文字输入框已打开' : '顶部文字输入框已关闭，默认使用语音');
+        } catch (e) {
+          setShowTextInput(!checked);
+          setActionErr(msg(e));
+        }
+      }, []);
+
+      const compactNow = useCallback(async () => {
+        if (busy) return;
+        beginAction();
+        setBusy('compact');
+        try {
+          await api(BASE + '/compact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          setNotice('已发送压缩上下文指令，屏幕顶部会提示结果');
+        } catch (e) {
+          setActionErr(msg(e));
+        } finally {
+          setBusy('');
+        }
+      }, [busy]);
+
+      const clearNow = useCallback(async () => {
+        if (busy) return;
+        beginAction();
+        setBusy('clear');
+        try {
+          await api(BASE + '/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          setText('');
+          setNotice('会话已清空，不再记得之前的内容');
+          refreshTranscript();
+        } catch (e) {
+          setActionErr(msg(e));
+        } finally {
+          setBusy('');
+        }
+      }, [busy, refreshTranscript]);
+
+      const exportNow = useCallback(async () => {
+        if (busy) return;
+        beginAction();
+        setBusy('export');
+        try {
+          const r = await api(BASE + '/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          if (r.canceled) setNotice('已取消导出');
+          else setNotice('会话已导出：' + r.path + '（' + r.count + ' 条）');
+        } catch (e) {
+          setActionErr(msg(e));
+        } finally {
+          setBusy('');
+        }
+      }, [busy]);
 
       const refreshModels = useCallback(async () => {
         if (modelsBusy || busy || !status) return;
@@ -564,8 +626,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           null,
-          h('h1', { style: S.h1 }, '语音控电脑'),
-          h('p', { style: S.sub }, 'sayhand · 你说要做什么，视觉模型看屏幕截图并操作鼠标键盘')
+          h('h1', { style: S.h1 }, '语音控电脑')
         ),
         h(
           'span',
@@ -584,8 +645,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             null,
-            h('div', { style: { fontWeight: 600, fontSize: '14px' } }, '运行状态'),
-            h('div', { style: { fontSize: '12.5px', opacity: 0.65, marginTop: '2px' } }, statusDetail)
+            h('div', { style: { fontWeight: 600, fontSize: '14px' } }, '运行状态')
           ),
           h(
             'div',
@@ -619,13 +679,6 @@ window.__ModuleLoader__.load({
             },
             dirBusy ? '查找中…' : '保存目录'
           )
-        ),
-        h(
-          'div',
-          { style: S.hint },
-          status && !installed
-            ? '还没找到 sayhand.exe：先安装 sayhand，再把 sayhand.exe 所在的文件夹填到上面。首次启动会自动在用户目录、Downloads、D:/Tools、D:/Projects 等常见位置查找。'
-            : '上面是 sayhand.exe 所在的文件夹（不是 exe 文件本身）。换了安装位置可以在这里改。'
         )
       );
 
@@ -680,14 +733,6 @@ window.__ModuleLoader__.load({
             },
             busy === 'save' ? '保存中…' : '保存设置'
           )
-        ),
-        h(
-          'div',
-          { style: S.hint },
-          'Key 写进程序目录的 .env（' + (status ? status.keyEnv : 'OPENAI_API_KEY') + '），不会回传显示。' +
-            'OpenAI Key：' + (status && status.keys.openai ? '已配置' : '未配置') +
-            '；DeepSeek Key：' + (status && status.keys.deepseek ? '已配置' : '未配置') +
-            '。修改在下次启动 sayhand 时生效。'
         )
       );
 
@@ -696,7 +741,7 @@ window.__ModuleLoader__.load({
       const optDisabled = running || busyAny || !opt || providerPending || !installed;
       const setOpt = (patch) => setOptDraft(Object.assign({}, opt || {}, patch));
       const modelOptions = opt ? Array.from(new Set([opt.model, ...models].filter(Boolean))) : [];
-      const keepPresets = [8000, 16000, 32000, 64000, 128000, 256000];
+      const keepPresets = [8000, 16000, 32000, 64000, 128000, 256000, 512000, 1000000];
       const keepOptions = opt ? Array.from(new Set(keepPresets.concat([opt.keepTokens]))).sort((a, b) => a - b) : keepPresets;
       const effortPresets = provider === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
       const effortOptions = opt ? Array.from(new Set([opt.effort].concat(effortPresets).filter(Boolean))) : effortPresets;
@@ -768,12 +813,6 @@ window.__ModuleLoader__.load({
               : null,
             h(
               'div',
-              { style: S.hint },
-              '点「刷新模型列表」会带着当前服务商的 Key 请求它的 /models 接口（列表来自服务商，不是写死的）；选好模型后点下方「保存模型设置」。' +
-                '模型必须支持图片输入，否则 sayhand 看不了屏幕。'
-            ),
-            h(
-              'div',
               { style: Object.assign({}, S.row, { marginTop: '12px' }) },
               h('span', { style: S.label }, '思考程度'),
               h(
@@ -789,98 +828,46 @@ window.__ModuleLoader__.load({
             ),
             h(
               'div',
-              { style: S.hint },
-              '对应 effort：模型回答前愿意花多少推理。' +
-                (provider === 'deepseek'
-                  ? 'DeepSeek 可选 none / low / high / max；纯文字快速请求始终使用 none。'
-                  : 'OpenAI 可选 none / low / medium / high。') +
-                ' 越高越慢、越费 token。'
-            ),
-            h(
-              'div',
               { style: Object.assign({}, S.row, { marginTop: '12px' }) },
               h('span', { style: S.label }, '上下文大小'),
               h(
                 'select',
                 {
                   style: S.select,
-                  value: String(opt.keepTokens),
+                  value: keepCustom ? '__custom__' : String(opt.keepTokens),
                   disabled: optDisabled,
-                  onChange: (e) => setOpt({ keepTokens: Number(e.target.value) }),
+                  onChange: (e) => {
+                    const v = e.target.value;
+                    if (v === '__custom__') {
+                      setKeepCustom(true);
+                    } else {
+                      setKeepCustom(false);
+                      setOpt({ keepTokens: Number(v) });
+                    }
+                  },
                 },
-                ...keepOptions.map((n) => h('option', { key: n, value: String(n), style: OPTION_STYLE }, n.toLocaleString() + ' tokens'))
+                ...keepOptions.map((n) => h('option', { key: n, value: String(n), style: OPTION_STYLE }, n.toLocaleString() + ' tokens')),
+                h('option', { value: '__custom__', style: OPTION_STYLE }, '自定义…')
               )
             ),
-            h(
-              'div',
-              { style: S.hint },
-              '对应 keep_tokens：历史对话与截图超过这个 token 数时，sayhand 会做状态摘要并重新开始。它不是模型的最大上下文窗口。'
-            ),
-            h(
-              'label',
-              {
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '13px',
-                  marginTop: '12px',
-                  cursor: optDisabled ? 'default' : 'pointer',
-                },
-              },
-              h('input', {
-                type: 'checkbox',
-                checked: !!opt.session,
-                disabled: optDisabled,
-                onChange: (e) => setOpt({ session: e.target.checked }),
-              }),
-              '保留会话上下文（session：多轮记忆 / 上下文缓存）'
-            ),
-            h(
-              'div',
-              { style: S.hint },
-              '开启 = 同一会话里持续记住前面的对话（OpenAI 用 previous_response_id 续接且 store:false；DeepSeek 每次带完整对话）；' +
-                '关闭 = 每次请求独立。服务商自带的提示词缓存（DeepSeek 上下文硬盘缓存、OpenAI prompt caching）自动生效，sayhand 里没有开关。'
-            ),
-            h(
-              'div',
-              {
-                style: {
-                  marginTop: '12px',
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  background: C.field,
-                  border: '1px solid ' + C.border,
-                  fontSize: '12px',
-                  lineHeight: 1.65,
-                  opacity: 0.88,
-                },
-              },
-              h('div', { style: { fontWeight: 600, marginBottom: '2px' } }, '注意事项'),
-              h('div', null, '· sayhand 靠屏幕截图看屏幕并操作，截图会发送给你选择的服务商；屏幕上别放密码、密钥等敏感内容。'),
-              h('div', null, '· 勾选「允许实际操作电脑」后模型会真的点击和输入，可能看错、点错；建议先用演练模式确认。'),
-              h('div', null, '· 模型必须支持图片输入，否则 sayhand 无法看屏幕；模型本身思考得越多通常越慢、越费 token。')
-            ),
-            h(
-              'label',
-              {
-                style: {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '13px',
-                  marginTop: '12px',
-                  cursor: optDisabled ? 'default' : 'pointer',
-                },
-              },
-              h('input', {
-                type: 'checkbox',
-                checked: !!opt.logText,
-                disabled: optDisabled,
-                onChange: (e) => setOpt({ logText: e.target.checked }),
-              }),
-              '记录对话文本到日志（log.text，默认关闭）'
-            ),
+            keepCustom
+              ? h(
+                  'div',
+                  { style: Object.assign({}, S.row, { marginTop: '8px' }) },
+                  h('span', { style: S.label }, '自定义'),
+                  h('input', {
+                    type: 'number',
+                    min: 1000,
+                    max: 10000000,
+                    step: 1000,
+                    style: S.input,
+                    value: String(opt.keepTokens),
+                    disabled: optDisabled,
+                    onChange: (e) => setOpt({ keepTokens: Math.round(Number(e.target.value)) }),
+                  }),
+                  h('span', null, 'tokens')
+                )
+              : null,
             h(
               'div',
               { style: Object.assign({}, S.row, { marginTop: '12px' }) },
@@ -898,6 +885,199 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      const uiOpt = Object.assign({
+        autoCompact: true,
+        compactPercent: 70,
+        contextDisplay: 'percent',
+        replyColor: '#ffffff',
+        replySize: 0,
+      }, opt || {});
+      if (!uiOpt.replyColor) uiOpt.replyColor = '#ffffff';
+      const usage = (status && status.contextUsage) || { tokens: 0, limit: uiOpt.keepTokens || 1, percent: 0, persisted: false };
+      const usagePct = Math.max(0, Math.min(100, Number(usage.percent) || 0));
+      const fmtK = (n) => {
+        const v = Number(n) || 0;
+        if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+        if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+        return String(v);
+      };
+      const checkStyle = { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: optDisabled ? 'default' : 'pointer' };
+      const contextCard = h(
+        'div',
+        { style: S.card },
+        h('div', { style: S.sectionTitle }, '上下文与回复显示'),
+        h(
+          'label',
+          { style: Object.assign({}, checkStyle, { marginBottom: '12px' }) },
+          h('input', {
+            type: 'checkbox',
+            checked: showTextInput,
+            disabled: !!busy,
+            onChange: (e) => toggleTextInput(e.target.checked),
+          }),
+          '显示文字输入框'
+        ),
+        h(
+          'div',
+          { style: S.row },
+          h('span', { style: S.label }, '顶部显示'),
+          h(
+            'select',
+            {
+              style: S.select,
+              value: uiOpt.contextDisplay,
+              disabled: optDisabled,
+              onChange: (e) => setOpt({ contextDisplay: e.target.value }),
+            },
+            h('option', { value: 'off', style: OPTION_STYLE }, '不显示'),
+            h('option', { value: 'percent', style: OPTION_STYLE }, '百分比'),
+            h('option', { value: 'tokens', style: OPTION_STYLE }, '用量 / 上限'),
+            h('option', { value: 'both', style: OPTION_STYLE }, '百分比 + 用量 / 上限')
+          ),
+          h(
+            'div',
+            {
+              style: { position: 'relative', display: 'inline-flex', alignItems: 'center' },
+              onMouseEnter: () => setUsageHover(true),
+              onMouseLeave: () => setUsageHover(false),
+            },
+            h(
+              'div',
+              {
+                style: {
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '50%',
+                  background: 'conic-gradient(' + C.accent + ' ' + usagePct + '%, ' + C.border + ' 0)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flex: '0 0 auto',
+                  cursor: 'default',
+                },
+              },
+              h(
+                'div',
+                {
+                  style: {
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '50%',
+                    background: C.card,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                  },
+                },
+                Math.min(999, Number(usage.percent) || 0) + '%'
+              )
+            ),
+            usageHover
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      position: 'absolute',
+                      top: '46px',
+                      left: '0',
+                      zIndex: 1000,
+                      width: '250px',
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      background: 'var(--dsw-alias-bg-layer-2, #2a2a2b)',
+                      border: '1px solid ' + C.cardBorder,
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                      pointerEvents: 'none',
+                      fontSize: '13px',
+                    },
+                  },
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', fontWeight: 600 } },
+                    h('span', null, '上下文已用'),
+                    h('span', null, (Number(usage.percent) || 0) + '%')
+                  ),
+                  h(
+                    'div',
+                    { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: '6px', opacity: 0.85 } },
+                    h('span', null, '当前用量'),
+                    h('span', null, '~' + fmtK(usage.tokens) + ' / ' + fmtK(usage.limit))
+                  ),
+                  h('div', { style: { marginTop: '8px', opacity: 0.8 } }, usage.persisted ? '本地已保存 · 重启后继续记住' : '还没有可恢复的上下文')
+                )
+              : null
+          )
+        ),
+        h(
+          'label',
+          { style: Object.assign({}, checkStyle, { marginTop: '12px' }) },
+          h('input', {
+            type: 'checkbox',
+            checked: !!uiOpt.autoCompact,
+            disabled: optDisabled,
+            onChange: (e) => setOpt({ autoCompact: e.target.checked }),
+          }),
+          '自动压缩上下文'
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
+          h('span', { style: S.label }, '压缩阈值'),
+          h('input', {
+            type: 'number',
+            min: 5,
+            max: 100,
+            step: 1,
+            style: Object.assign({}, S.input, { maxWidth: '110px' }),
+            value: String(uiOpt.compactPercent),
+            disabled: optDisabled,
+            onChange: (e) => setOpt({ compactPercent: Number(e.target.value) }),
+          }),
+          h('span', null, '%')
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '12px' }) },
+          h('span', { style: S.label }, '回复颜色'),
+          h('input', {
+            type: 'color',
+            value: uiOpt.replyColor || '#ffffff',
+            disabled: optDisabled,
+            onChange: (e) => setOpt({ replyColor: e.target.value }),
+            style: { width: '46px', height: '30px', padding: '2px', background: 'transparent', border: '1px solid ' + C.border, borderRadius: '6px', cursor: optDisabled ? 'default' : 'pointer' },
+          }),
+          h('span', { style: { marginLeft: '6px' } }, '字号'),
+          h('input', {
+            type: 'number',
+            min: 8,
+            max: 72,
+            step: 1,
+            style: Object.assign({}, S.input, { maxWidth: '78px' }),
+            value: uiOpt.replySize > 0 ? String(uiOpt.replySize) : '',
+            placeholder: '18',
+            disabled: optDisabled,
+            onChange: (e) => setOpt({ replySize: e.target.value === '' ? 0 : Math.round(Number(e.target.value)) }),
+          }),
+          h('span', null, 'px')
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '12px' }) },
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, S.primary, optDisabled ? S.disabled : null),
+              disabled: optDisabled,
+              onClick: saveOptions,
+            },
+            busy === 'options' ? '保存中…' : '保存上下文与回复显示'
+          )
+        )
+      );
+
       const modeCard = h(
         'div',
         { style: S.card },
@@ -912,13 +1092,6 @@ window.__ModuleLoader__.load({
             onChange: (e) => setExecute(e.target.checked),
           }),
           '允许实际操作电脑（--execute）'
-        ),
-        h(
-          'div',
-          { style: S.hint },
-          '不勾选 = 演练模式：只输出将要执行的动作，不动鼠标键盘。勾选后模型会真正操作电脑。' +
-            '当前快捷键：' + prettyHotkey(hkShown.toggle) + ' 开始/结束会话，按住 ' + prettyHotkey(hkShown.talk) +
-            ' 说话，' + prettyHotkey(hkShown.confirm) + ' 确认不可撤销操作；连按两次 Esc 停止当前任务。'
         )
       );
 
@@ -948,7 +1121,6 @@ window.__ModuleLoader__.load({
             },
             style: Object.assign({}, S.input, { minWidth: '180px', flex: '1 1 180px' }),
           }),
-          h('span', { style: S.hkPretty }, hkShown[def.key] ? prettyHotkey(hkShown[def.key]) : '未设置'),
           h(
             'button',
             {
@@ -1004,16 +1176,6 @@ window.__ModuleLoader__.load({
             },
             '填入默认值'
           )
-        ),
-        h(
-          'div',
-          { style: S.hint },
-          '保存在 settings.toml 的 [hotkeys] 段；修改前要先停止 sayhand，保存后重新「开始」生效。' +
-            '点「录制」后按下想用的组合键即可，也可以直接在输入框里手动写（如 ctrl+alt+f10）。' +
-            '「开始/结束」和「确认」可以用 Ctrl / Alt / Shift / Win 组合，也可以直接设成单个按键（包括单个数字或字母，例如 7）；' +
-            '注意单个数字/字母会被 sayhand 全局占用，平时打字按到它会误触发会话或确认，建议用修饰键组合。' +
-            '「按住说话」只能是不带修饰键的单个空闲键（F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps）。' +
-            '连按两次 Esc 停止任务由 sayhand 写死，不能自定义。'
         )
       );
 
@@ -1048,58 +1210,105 @@ window.__ModuleLoader__.load({
               onClick: stop,
             },
             busy === 'stop' ? '停止中…' : '停止'
-          ),
-          h(
-            'span',
-            { style: { fontSize: '12px', opacity: 0.6 } },
-            running ? '运行中：' + (status.execute ? '实操模式' : '演练模式') : '当前未运行'
           )
-        )
-      );
-
-      const inputCard = h(
-        'div',
-        { style: S.card },
-        h('div', { style: S.sectionTitle }, '打字给 sayhand'),
+        ),
         h(
           'div',
-          { style: S.row },
-          h('input', {
-            type: 'text',
-            style: S.input,
-            placeholder: running ? '例如：打开记事本' : '先启动 sayhand 再输入文字',
-            value: text,
-            disabled: !running || busyAny,
-            onChange: (e) => setText(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                send();
-              }
-            },
-          }),
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
           h(
             'button',
             {
               type: 'button',
-              style: Object.assign({}, S.btn, !running || !text.trim() || busyAny ? S.disabled : null),
-              disabled: !running || !text.trim() || busyAny,
-              onClick: send,
+              style: Object.assign({}, S.btn, !running || busyAny ? S.disabled : null),
+              disabled: !running || busyAny,
+              onClick: compactNow,
             },
-            '发送'
+            busy === 'compact' ? '压缩中…' : '压缩上下文'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, busyAny ? S.disabled : null),
+              disabled: busyAny,
+              onClick: clearNow,
+            },
+            busy === 'clear' ? '清空中…' : '清空会话'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, busyAny ? S.disabled : null),
+              disabled: busyAny,
+              onClick: exportNow,
+            },
+            busy === 'export' ? '导出中…' : '导出会话'
           )
-        ),
-        h('div', { style: S.hint }, '相当于在终端里打字，未使用 Live 语音时可用它下指令。')
+        )
       );
 
+      const runStats = status && status.runStats ? status.runStats : { cny: 0, cachePercent: 0 };
       const logCard = h(
         'div',
         { style: S.card },
         h('div', { style: S.sectionTitle }, '运行日志'),
-        h('pre', { ref: logRef, style: S.log }, logs.length ? logs.join('\n') : '（暂无输出）')
+        h('pre', { ref: logRef, style: S.log }, logs.length ? logs.join('\n') : '（暂无输出）'),
+        h(
+          'div',
+          { style: { display: 'flex', justifyContent: 'flex-end', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.82 } },
+          h('span', null, '累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
+          h('span', null, '缓存命中 ' + (Number(runStats.cachePercent) || 0) + '%')
+        )
       );
 
       const transcriptEntries = transcript && Array.isArray(transcript.entries) ? transcript.entries : [];
+      const transcriptMessages = transcript && Array.isArray(transcript.messages) ? transcript.messages : [];
+      const chatView = h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '560px', overflowY: 'auto', padding: '2px 2px 6px' } },
+        transcriptMessages.map((m, i) => {
+          if (m.role === 'user') {
+            return h(
+              'div',
+              { key: 'm' + i, style: { alignSelf: 'flex-end', maxWidth: '88%', padding: '7px 11px', borderRadius: '12px', background: 'rgba(124,92,255,0.22)', border: '1px solid rgba(124,92,255,0.38)', whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: 1.6 } },
+              m.text
+            );
+          }
+          if (m.role === 'system') {
+            return h('div', { key: 'm' + i, style: { alignSelf: 'center', fontSize: '11.5px', opacity: 0.55, padding: '2px 0' } }, m.text);
+          }
+          const parts = [];
+          if (m.reasoning) {
+            parts.push(
+              h(
+                'details',
+                { key: 'reason', open: true, style: { marginBottom: m.text || m.kind === 'action' ? '8px' : 0 } },
+                h('summary', { style: { cursor: 'pointer', fontSize: '12.5px', opacity: 0.78, fontWeight: 600 } }, '思考过程'),
+                h('div', { style: { whiteSpace: 'pre-wrap', fontSize: '12.5px', lineHeight: 1.65, opacity: 0.86, marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid ' + C.border } }, m.reasoning)
+              )
+            );
+          }
+          if (m.kind === 'reply') {
+            parts.push(h('div', { key: 'text', style: { whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: 1.65 } }, m.text));
+          } else {
+            const detail = (typeof m.args === 'string' ? m.args : JSON.stringify(m.args, null, 2)) + (m.output ? '\n结果：' + m.output : '');
+            parts.push(
+              h(
+                'details',
+                { key: 'action' },
+                h('summary', { style: { cursor: 'pointer', fontSize: '12px', opacity: 0.7 } }, '动作：' + (m.name || 'action')),
+                h('pre', { style: { margin: '6px 0 0', padding: '8px', borderRadius: '8px', background: 'rgba(127,127,127,0.12)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '12px', lineHeight: 1.55, maxHeight: '220px', overflow: 'auto' } }, detail)
+              )
+            );
+          }
+          return h(
+            'div',
+            { key: 'm' + i, style: { alignSelf: 'flex-start', width: '100%', maxWidth: '94%', background: C.field, border: '1px solid ' + C.cardBorder, borderRadius: '12px', padding: '9px 11px', boxSizing: 'border-box' } },
+            parts
+          );
+        })
+      );
       const transcriptCard = h(
         'div',
         { style: S.card },
@@ -1113,29 +1322,17 @@ window.__ModuleLoader__.load({
             transcriptBusy ? '读取中…' : '刷新记录'
           )
         ),
-        transcript && !transcript.textEnabled
-          ? h(
-              'div',
-              { style: Object.assign({}, S.hint, { marginTop: 0, marginBottom: '8px', opacity: 0.8 }) },
-              '当前 log.text = false：语音和输入文字只记录长度，看不到原话。到上面勾选「记录对话文本到日志」、保存并重新开始 sayhand 后，新会话就能看到文字。'
+        transcriptMessages.length
+          ? chatView
+          : h(
+              'pre',
+              { style: S.log },
+              transcriptEntries.length
+                ? transcriptEntries.map((e) => e.text).join('\n')
+                : transcript && transcript.note
+                  ? transcript.note
+                  : '（暂无会话记录）'
             )
-          : null,
-        h(
-          'pre',
-          { style: S.log },
-          transcriptEntries.length
-            ? transcriptEntries.map((e) => e.text).join('\n')
-            : transcript && transcript.note
-              ? transcript.note
-              : '（暂无会话记录）'
-        ),
-        h(
-          'div',
-          { style: S.hint },
-          '这是最近一次运行日志里的活动记录：你说的话、模型发出的动作、请求与返回。' +
-            '不是完整的模型上下文（历史截图和系统提示词只保存在 sayhand 进程内存里，不落盘、也没有对外接口）。' +
-            (transcript && transcript.file ? ' 当前文件：' + transcript.file : '')
-        )
       );
 
       const messages = [];
@@ -1150,15 +1347,12 @@ window.__ModuleLoader__.load({
         statusCard,
         configCard,
         optionsCard,
+        contextCard,
         modeCard,
         hotkeyCard,
         controlCard,
-        inputCard,
         logCard,
         transcriptCard,
-        status
-          ? h('div', { style: S.foot }, 'sayhand 目录：' + status.dir + ' · 插件 v' + status.version)
-          : null,
         messages.length
           ? h(
               'div',
