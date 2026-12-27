@@ -264,6 +264,25 @@ window.__ModuleLoader__.load({
       const [showCustomModal, setShowCustomModal] = useState(false);
       const [customModels, setCustomModels] = useState([]);
       const [customModelsBusy, setCustomModelsBusy] = useState(false);
+      const [dateLogs, setDateLogs] = useState([]);
+
+      useEffect(() => {
+        let alive = true;
+        const load = async () => {
+          try {
+            const r = await api(BASE + '/logs?date=' + encodeURIComponent(statsDate));
+            if (alive) setDateLogs(Array.isArray(r.lines) ? r.lines : []);
+          } catch {
+            if (alive) setDateLogs([]);
+          }
+        };
+        load();
+        const timer = setInterval(load, 2000);
+        return () => {
+          alive = false;
+          clearInterval(timer);
+        };
+      }, [statsDate]);
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -321,8 +340,7 @@ window.__ModuleLoader__.load({
 
       const running = !!(status && status.running);
       const installed = !!(status && status.installed);
-      const logs = status && Array.isArray(status.logs) ? status.logs : [];
-      const logsKey = logs.join('\n');
+      const logsKey = dateLogs.join('\n');
 
       useEffect(() => {
         const el = logRef.current;
@@ -1546,7 +1564,7 @@ window.__ModuleLoader__.load({
         'div',
         { style: S.card },
         h('div', { style: S.sectionTitle }, '运行日志'),
-        h('pre', { ref: logRef, style: S.log }, logs.length ? logs.join('\n') : '（暂无输出）'),
+        h('pre', { ref: logRef, style: S.log }, dateLogs.length ? dateLogs.join('\n') : '（这一天没有运行日志）'),
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.86 } },

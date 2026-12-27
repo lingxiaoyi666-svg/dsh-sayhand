@@ -18,7 +18,10 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
 
-## New in v1.4.3
+## New in v1.5.0
+
+- **Run log follows the selected date**: the date selector in the log footer now switches both cost and run log. Choosing a day shows that day's activity reconstructed from `run-*.jsonl`, with a timestamp on each line. Clear logs clears the displayed logs for the current day; earlier dates remain available through the selector.
+- **Memory survives restarts**: fixed a case where a saved context ended with an unanswered tool call, causing the server to reject the first request after restart and reset the memory. Loading now trims the incomplete tail while keeping the completed conversation.
 
 - **Type at the top of the screen**: after starting via the Sayhand toggle, a styled input bar appears at the top center; press Enter or click Send.
 - **Persistent context**: the conversation is saved to `context.json` in the sayhand folder and survives restarts. Added Clear session and Export session (Markdown).
@@ -29,8 +32,8 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 - **Attachments in the top input**: attach images (PNG/JPG/WebP/BMP/GIF) and text files; images are sent to the vision model with the message and text files are included as context. This needs the matching extended sayhand build with the `/send` attachment protocol.
 - **One-click send-box toggle**: the Control section now has a Close send box / Open send box button. Closing hides the top send box immediately while voice input stays available; opening restores it.
 - **Ready at startup**: starting from the input toggle or the Control section opens the session immediately, and "就绪" (ready) appears at the top without waiting for you to speak first.
-- **Persistent transcript and run log**: the transcript reads the latest 30 runs, and the run log is stored in the plugin's `run-log.txt`. Closing sayhand or DSH no longer hides earlier conversations and logs.
-- **Clear conversation vs. clear logs**: Clear session clears the AI context and the transcript while keeping the run log; new conversation continues to be recorded. Clear logs clears both the transcript and the run log. The cost ledger `costs.jsonl` is kept in both cases for today's total.
+- **Persistent transcript and run log**: the transcript reads the latest 30 runs, and the run log is reconstructed per date from sayhand's `run-*.jsonl`. Closing sayhand or DSH no longer hides earlier conversations and logs.
+- **Clear conversation vs. clear logs**: Clear session clears the AI context and the transcript while keeping the run log; new conversation continues to be recorded. Clear logs clears the transcript and the current day's displayed run log; earlier dates remain available. The cost ledger `costs.jsonl` is kept in both cases for today's total.
 - **Context usage resets on clear**: after Clear session the top context-usage ring immediately drops to 0%; the cumulative cost in the log footer still shows today's real amount and is not changed by clearing.
 - **Only the cache-hit percentage is reset**: Clear session and Clear logs reset the footer's cache-hit percentage to zero while keeping the cumulative cost; new calls recompute the cache-hit percentage. Previous dates remain available and the raw `costs.jsonl` ledger is not deleted.
 - **Custom API provider**: a Custom API… button after the provider dropdown opens a dialog for Provider ID, API protocol (OpenAI-compatible / DeepSeek-compatible), API URL, model ID, and API key. Add and use writes `settings.toml` / `.env` and adds the provider to the model dropdown. The gateway must support the OpenAI Responses API; a Chat-Completions-only gateway cannot be used directly.
@@ -150,7 +153,7 @@ It reuses the **last used mode** (dry-run or execute), persisted across DSH rest
 | **Hotkeys** | Record / type start-stop, confirm and push-to-talk keys; reset to defaults |
 | **Control** | Start (dry-run / execute), Stop |
 | **Type to sayhand** | Sends a line to sayhand's stdin, like typing in a terminal |
-| **Runtime log** | Last 160 lines of stdout/stderr, including errors from sayhand |
+| **Runtime log** | Activity for the date selected in the footer, reconstructed from `run-*.jsonl`, including errors |
 | **Session transcript** | Text view of the latest `run-*.jsonl` events |
 
 > Settings are read by sayhand only at startup, so the plugin refuses config writes while it is running — stop it first.
@@ -233,6 +236,7 @@ All routes live on DSH's local web server and enforce same-origin (`Sec-Fetch-Si
 | POST | `/dsh-sayhand/stop` | stop the tracked process |
 | POST | `/dsh-sayhand/input` | `{ text }` write to sayhand stdin |
 | GET | `/dsh-sayhand/transcript` | last 200 formatted events from the latest run log |
+| GET | `/dsh-sayhand/logs?date=YYYY-MM-DD` | run log for the chosen date (last 400 lines, timestamped) |
 
 ---
 

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.4.3';
+const VERSION = '1.5.0';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -1149,6 +1149,98 @@ function installRoutes(ctx, config) {
     }
   }
 
+  /** 某一天的运行日志：从 sayhand 的 run-*.jsonl 还原，日期按文件名（本机时间）归属。 */
+  function readLogLines(dayArg) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(dayArg || '')) ? String(dayArg) : beijingDateKey();
+    const out = [];
+    try {
+      if (!dir) return { ok: true, date: day, lines: [] };
+      const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+      const logDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+      const files = fs.readdirSync(logDir)
+        .map((name) => {
+          const m = name.match(/^run-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-\d+(?:\.\d+)?\.jsonl$/);
+          if (!m) return null;
+          return {
+            name,
+            full: path.join(logDir, name),
+            date: m[1] + '-' + m[2] + '-' + m[3],
+            startWall: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])),
+          };
+        })
+        .filter((f) => f && f.date === day)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (!files.length) return { ok: true, date: day, lines: [] };
+      const prefs = readPrefs();
+      const clearedAt = Number(prefs.logsClearedAt || 0);
+      const clearFile = String(prefs.logsClearFile || '');
+      const clearT = Number(prefs.logsClearT || 0);
+      const clearedWall = clearedAt ? clearedAt + 8 * 3600 * 1000 : 0;
+      const clearDate = clearedAt ? beijingDateKey(new Date(clearedAt)) : '';
+      const textOf = (v) => {
+        if (typeof v === 'string') return v;
+        if (v && typeof v.chars === 'number') return '（未记录文本，' + v.chars + ' 字）';
+        return '（无文本）';
+      };
+      for (const file of files) {
+        // 清空日志只清“清空当天”的日志；更早日期的历史仍可通过日期选择查看。
+        if (clearedWall && file.date === clearDate && file.startWall < clearedWall - 2000 && file.name !== clearFile) continue;
+        const size = fs.statSync(file.full).size;
+        const start = Math.max(0, size - 2 * 1024 * 1024);
+        const fd = fs.openSync(file.full, 'r');
+        let chunk = '';
+        try {
+          const buf = Buffer.alloc(size - start);
+          fs.readSync(fd, buf, 0, buf.length, start);
+          chunk = buf.toString('utf8');
+        } finally {
+          fs.closeSync(fd);
+        }
+        const lines = chunk.split(/\r?\n/);
+        if (start > 0) lines.shift();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let j;
+          try {
+            j = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (file.name === clearFile && typeof j.t === 'number' && j.t <= clearT) continue;
+          const ev = j.ev;
+          let text = null;
+          if (ev === 'heard' || ev === 'said') text = '你：' + textOf(j.text);
+          else if (ev === 'live_said') text = '你（Live）：' + textOf(j.text);
+          else if (ev === 'call') {
+            if (typeof j.action === 'string') text = '动作：' + j.action;
+            else if (j.action && typeof j.action === 'object') text = '动作：' + (j.action.name || '?') + '（内容未记录，' + (j.action.chars || 0) + ' 字）';
+          } else if (ev === 'ask') text = '→ 请求模型' + (j.quick ? '（快速文本）' : '（' + (j.images || 0) + ' 张图）');
+          else if (ev === 'answered') text = '← 模型已返回' + (j.ms !== undefined ? '（' + j.ms + ' ms）' : '');
+          else if (ev === 'ask_failed') text = '✗ 请求失败：' + (j.error || '');
+          else if (ev === 'task_end') {
+            if (j.why !== '清空会话') text = '任务结束：' + (j.why || '');
+          } else if (ev === 'session_open') text = '会话开始';
+          else if (ev === 'session_closed') text = '会话结束：' + (j.why || '');
+          else if (ev === 'start') text = '启动：' + (j.model || '') + (j.provider ? ' @ ' + j.provider : '');
+          else if (ev === 'exit') text = '退出';
+          else if (ev === 'compact') text = '上下文已压缩（' + (j.why || '') + '）';
+          else if (ev === 'anew' && j.why !== 'clear') text = '上下文已重置：' + (j.why || '');
+          else if (ev === 'session_clear') continue;
+          else if (ev === 'confirm_asked') text = '等待确认：' + textOf(j.what);
+          else if (ev === 'confirm_answer') text = '确认：' + (j.yes ? '同意' : '拒绝');
+          if (text !== null) {
+            const ts = file.startWall + (Number(j.t) || 0);
+            const hms = new Date(ts).toISOString().slice(11, 19);
+            out.push('[' + hms + '] ' + text);
+          }
+        }
+      }
+    } catch {
+      /* 读取失败就返回已有的日志 */
+    }
+    return { ok: true, date: day, lines: out.slice(-400) };
+  }
+
   /** 用自定义 API 的草稿地址和 Key 拉取模型列表，不要求先保存。 */
   async function fetchCustomModels(body) {
     let url = String((body && body.url) || '').trim().replace(/\/+$/, '');
@@ -1610,6 +1702,19 @@ function installRoutes(ctx, config) {
           /* 没带日期就返回今天 */
         }
         return readRunStats(day);
+      },
+    },
+    {
+      path: '/dsh-sayhand/logs',
+      method: 'GET',
+      run: (_body, request) => {
+        let day = '';
+        try {
+          day = new URL((request && request.url) || '/', 'http://127.0.0.1').searchParams.get('date') || '';
+        } catch {
+          /* 没带日期就返回今天 */
+        }
+        return readLogLines(day);
       },
     },
     {
