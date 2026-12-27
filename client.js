@@ -92,9 +92,6 @@ window.__ModuleLoader__.load({
         if (!SPARE_MAIN.has(main)) return { error: '这个键会影响打字，不能作为按住说话键；请用 F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock 或 Apps' };
         return { value: main };
       }
-      if (mods.length === 0 && !SPARE_MAIN.has(main)) {
-        return { error: '字母/数字键必须搭配 Ctrl、Alt、Shift 或 Win；单个键只能用 F1–F24、Insert、Pause 等空闲键' };
-      }
       return { value: mods.concat([main]).join('+') };
     }
 
@@ -205,7 +202,7 @@ window.__ModuleLoader__.load({
       hkName: { fontSize: '12.5px', opacity: 0.78, minWidth: '96px' },
       hkPretty: { fontSize: '12px', opacity: 0.6, minWidth: '120px' },
       msgErr: {
-        margin: '0 0 12px',
+        margin: 0,
         padding: '8px 12px',
         borderRadius: '8px',
         background: 'rgba(229,72,77,0.12)',
@@ -214,7 +211,7 @@ window.__ModuleLoader__.load({
         wordBreak: 'break-word',
       },
       msgOk: {
-        margin: '0 0 12px',
+        margin: 0,
         padding: '8px 12px',
         borderRadius: '8px',
         background: 'rgba(48,164,108,0.12)',
@@ -701,15 +698,21 @@ window.__ModuleLoader__.load({
       const modelOptions = opt ? Array.from(new Set([opt.model, ...models].filter(Boolean))) : [];
       const keepPresets = [8000, 16000, 32000, 64000, 128000, 256000];
       const keepOptions = opt ? Array.from(new Set(keepPresets.concat([opt.keepTokens]))).sort((a, b) => a - b) : keepPresets;
-      const heightPresets = [0, 300, 450, 600, 720, 900, 1080];
-      const heightOptions = opt ? Array.from(new Set(heightPresets.concat([opt.smallHeight]))).sort((a, b) => a - b) : heightPresets;
-      const heightLabel = (v) => (v === 0 ? '0 · 最高（默认最大）' : String(v));
+      const effortPresets = provider === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
+      const effortOptions = opt ? Array.from(new Set([opt.effort].concat(effortPresets).filter(Boolean))) : effortPresets;
+      const effortLabels = {
+        none: 'none · 不思考',
+        low: 'low · 低',
+        medium: 'medium · 中',
+        high: 'high · 高',
+        max: 'max · 最高',
+      };
 
       const optionsCard = opt
         ? h(
             'div',
             { style: S.card },
-            h('div', { style: S.sectionTitle }, '模型、上下文与图片'),
+            h('div', { style: S.sectionTitle }, '模型、思考与上下文'),
             providerPending
               ? h('div', { style: { fontSize: '12.5px', color: C.danger, marginBottom: '8px' } }, '服务商已改动但还没保存：先点上方「保存设置」，再设置这里的模型和上下文。')
               : null,
@@ -772,6 +775,30 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: Object.assign({}, S.row, { marginTop: '12px' }) },
+              h('span', { style: S.label }, '思考程度'),
+              h(
+                'select',
+                {
+                  style: S.select,
+                  value: opt.effort || 'none',
+                  disabled: optDisabled,
+                  onChange: (e) => setOpt({ effort: e.target.value }),
+                },
+                ...effortOptions.map((v) => h('option', { key: v, value: v, style: OPTION_STYLE }, effortLabels[v] || v))
+              )
+            ),
+            h(
+              'div',
+              { style: S.hint },
+              '对应 effort：模型回答前愿意花多少推理。' +
+                (provider === 'deepseek'
+                  ? 'DeepSeek 可选 none / low / high / max；纯文字快速请求始终使用 none。'
+                  : 'OpenAI 可选 none / low / medium / high。') +
+                ' 越高越慢、越费 token。'
+            ),
+            h(
+              'div',
+              { style: Object.assign({}, S.row, { marginTop: '12px' }) },
               h('span', { style: S.label }, '上下文大小'),
               h(
                 'select',
@@ -817,73 +844,22 @@ window.__ModuleLoader__.load({
             ),
             h(
               'div',
-              { style: Object.assign({}, S.row, { marginTop: '12px' }) },
-              h('span', { style: S.label }, '截图清晰度'),
-              h(
-                'select',
-                {
-                  style: S.select,
-                  value: String(opt.smallHeight),
-                  disabled: optDisabled,
-                  onChange: (e) => setOpt({ smallHeight: Number(e.target.value) }),
+              {
+                style: {
+                  marginTop: '12px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: C.field,
+                  border: '1px solid ' + C.border,
+                  fontSize: '12px',
+                  lineHeight: 1.65,
+                  opacity: 0.88,
                 },
-                ...heightOptions.map((n) => h('option', { key: n, value: String(n), style: OPTION_STYLE }, heightLabel(n)))
-              )
-            ),
-            h(
-              'div',
-              { style: S.hint },
-              '对应 small_height：发给模型的整屏截图高度（0 或 300–1080）。越小越省 token、越快，但小字更难看清；模型可以再要求更清晰的图。'
-            ),
-            provider === 'deepseek'
-              ? h(
-                  'div',
-                  { style: { marginTop: '10px' } },
-                  h(
-                    'label',
-                    {
-                      style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        fontSize: '13px',
-                        cursor: optDisabled ? 'default' : 'pointer',
-                      },
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: !!opt.showPress,
-                      disabled: optDisabled,
-                      onChange: (e) => setOpt({ showPress: e.target.checked }),
-                    }),
-                    '点击无变化时附加局部放大图（show_press）'
-                  ),
-                  h(
-                    'label',
-                    {
-                      style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        fontSize: '13px',
-                        marginTop: '6px',
-                        cursor: optDisabled ? 'default' : 'pointer',
-                      },
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      checked: !!opt.halves,
-                      disabled: optDisabled,
-                      onChange: (e) => setOpt({ halves: e.target.checked }),
-                    }),
-                    '每张截图附加左右半屏放大图（halves，费 token）'
-                  )
-                )
-              : null,
-            h(
-              'div',
-              { style: S.hint },
-              'sayhand 靠屏幕截图才能看和操作，没有「关闭图片」的配置项；能调的是截图大小和上面这些 DeepSeek 附加放大图。'
+              },
+              h('div', { style: { fontWeight: 600, marginBottom: '2px' } }, '注意事项'),
+              h('div', null, '· sayhand 靠屏幕截图看屏幕并操作，截图会发送给你选择的服务商；屏幕上别放密码、密钥等敏感内容。'),
+              h('div', null, '· 勾选「允许实际操作电脑」后模型会真的点击和输入，可能看错、点错；建议先用演练模式确认。'),
+              h('div', null, '· 模型必须支持图片输入，否则 sayhand 无法看屏幕；模型本身思考得越多通常越慢、越费 token。')
             ),
             h(
               'label',
@@ -961,7 +937,8 @@ window.__ModuleLoader__.load({
             type: 'text',
             value: hkShown[def.key] || '',
             placeholder: rec ? '请按下新快捷键…（Esc 取消）' : def.tip,
-            disabled: running || busyAny || !!recording,
+            disabled: running || busyAny,
+            readOnly: !!recording,
             spellCheck: false,
             onChange: (e) => {
               if (recording) return;
@@ -976,15 +953,22 @@ window.__ModuleLoader__.load({
             'button',
             {
               type: 'button',
-              style: Object.assign({}, S.btn, rec ? S.recording : null, running || busyAny ? S.disabled : null),
+              style: Object.assign(
+                {},
+                S.btn,
+                { minWidth: '92px', textAlign: 'center', justifyContent: 'center' },
+                rec ? S.recording : null,
+                running || busyAny ? S.disabled : null
+              ),
               disabled: running || busyAny,
-              onClick: () => {
+              onClick: (e) => {
+                if (e && e.currentTarget && e.currentTarget.blur) e.currentTarget.blur();
                 setRecording(rec ? null : def.key);
                 setActionErr('');
                 setNotice('');
               },
             },
-            rec ? '按下按键…（点此取消）' : '录制'
+            rec ? '取消录制' : '录制'
           )
         );
       });
@@ -1026,7 +1010,8 @@ window.__ModuleLoader__.load({
           { style: S.hint },
           '保存在 settings.toml 的 [hotkeys] 段；修改前要先停止 sayhand，保存后重新「开始」生效。' +
             '点「录制」后按下想用的组合键即可，也可以直接在输入框里手动写（如 ctrl+alt+f10）。' +
-            '「开始/结束」和「确认」需要搭配 Ctrl / Alt / Shift / Win，或使用单个空闲键；' +
+            '「开始/结束」和「确认」可以用 Ctrl / Alt / Shift / Win 组合，也可以直接设成单个按键（包括单个数字或字母，例如 7）；' +
+            '注意单个数字/字母会被 sayhand 全局占用，平时打字按到它会误触发会话或确认，建议用修饰键组合。' +
             '「按住说话」只能是不带修饰键的单个空闲键（F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps）。' +
             '连按两次 Esc 停止任务由 sayhand 写死，不能自定义。'
         )
@@ -1162,7 +1147,6 @@ window.__ModuleLoader__.load({
         'div',
         { style: S.page },
         header,
-        ...messages,
         statusCard,
         configCard,
         optionsCard,
@@ -1174,6 +1158,26 @@ window.__ModuleLoader__.load({
         transcriptCard,
         status
           ? h('div', { style: S.foot }, 'sayhand 目录：' + status.dir + ' · 插件 v' + status.version)
+          : null,
+        messages.length
+          ? h(
+              'div',
+              {
+                style: {
+                  position: 'fixed',
+                  left: '50%',
+                  bottom: '24px',
+                  transform: 'translateX(-50%)',
+                  zIndex: 9999,
+                  width: 'min(520px, calc(100vw - 48px))',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  pointerEvents: 'none',
+                },
+              },
+              ...messages
+            )
           : null
       );
     }

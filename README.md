@@ -9,7 +9,7 @@
 > 本项目**基于 Lenfaa 的 sayhand 二创**（非官方 DSH 插件封装）：原作者 **Lenfaa**，原项目 **sayhand**，原仓库：**https://github.com/Lenfaa/sayhand** （MIT License）。感谢原作者！
 > sayhand 本体的全部版权与功劳归 **Lenfaa** 所有；本仓库是基于它的二创作品，只做 DSH 集成与封装，与原作者无隶属关系，也未获原作者背书。
 
-把 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand) 接进 DSH 的原生插件：输入框旁多一个会变绿的一键开关，设置里多一整套控制台——测模型、填 Key、刷模型列表、调上下文和截图清晰度、改快捷键、看会话记录，全都不用在终端里敲命令。界面颜色跟随 DSH 主题，深色 / 浅色都好看。
+把 [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand) 接进 DSH 的原生插件：输入框旁多一个会变绿的一键开关，设置里多一整套控制台——测模型、填 Key、刷模型列表、调思考程度和上下文、改快捷键、看会话记录，全都不用在终端里敲命令。界面颜色跟随 DSH 主题，深色 / 浅色都好看。
 
 [English](README.en.md) · [MIT License](LICENSE) · [问题反馈](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
 
@@ -29,7 +29,7 @@
 - 🟢 **输入框一键开关**：按钮在「完全权限」和「优化提示词」之间。点一下自动启动 sayhand，运行中**绿色常亮**并显示「语音控电脑 · 已开启」；再点一下关闭。状态每分钟自动同步，在设置里或命令行启动的 sayhand 也能被识别。
 - 🎛 **设置里的完整控制台**：不用离开 DSH，不碰终端，不改配置文件。
 - 🧠 **模型自己选**：点「刷新模型列表」实时向服务商 `/models` 接口要列表，下拉选；没有想要的还能自定义模型 ID。
-- 🧩 **该有的选项都有**：上下文大小、多轮记忆开关、截图清晰度、DeepSeek 放大图、日志文本、演练/实操模式。
+- 🧩 **该有的选项都有**：思考程度（effort）、上下文大小、多轮记忆开关、日志文本、演练/实操模式；截图等敏感事项只在「注意事项」里提示。
 - ⌨️ **快捷键随心改**：点「录制」直接按下组合键，或者手动写 `ctrl+alt+f10`；保存前校验格式与冲突。
 - 📜 **会话记录看得见**：读取 sayhand 最近的运行日志，整理成「你说的话 / 模型动作 / 请求与返回」。
 - 🎨 **跟随 DSH 主题**：所有颜色取自 DSH 的 `--dsw-alias-*` 主题变量，深色模式不刺眼、白字不会糊在白底上。
@@ -105,7 +105,7 @@ dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
 ## 快速上手（3 步）
 
 1. **填 Key**：在「模型与 API Key」选服务商（OpenAI / DeepSeek），粘贴 Key，点「保存设置」。
-2. **选模型**：在「模型、上下文与图片」点「刷新模型列表」，从下拉框选一个支持图片输入的模型，点「保存模型设置」。
+2. **选模型**：在「模型、思考与上下文」点「刷新模型列表」，从下拉框选一个支持图片输入的模型，再选好「思考程度」，点「保存模型设置」。
 3. **说话**：
    - 直接用输入框旁的 **🎤 语音控电脑** 按钮启动（或点面板里的「开始」）。
    - 按钮变绿 = sayhand 正在运行。**绿色只代表进程开着，不代表它正在收音**；还要按 sayhand 的会话热键。
@@ -141,7 +141,7 @@ dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
 | --- | --- |
 | **运行状态** | 看运行中 / 未运行、PID、实操还是演练、上次退出码；填 sayhand 程序目录；刷新状态 |
 | **模型与 API Key** | 切换服务商、保存 API Key、看两家 Key 是否已配置（不回显明文） |
-| **模型、上下文与图片** | 刷新并选择模型 / 自定义模型；上下文大小；会话上下文缓存（多轮记忆）；截图清晰度；DeepSeek 放大图；对话文本日志 |
+| **模型、思考与上下文** | 刷新并选择模型 / 自定义模型；思考程度（effort）；上下文大小；会话上下文缓存（多轮记忆）；对话文本日志；注意事项 |
 | **运行模式** | 「允许实际操作电脑（--execute）」勾选；显示当前生效的快捷键 |
 | **快捷键** | 录制 / 手填 开始结束、确认、按住说话 三个热键；填入默认值；保存 |
 | **控制** | 开始（演练 / 实操）、停止 |
@@ -159,6 +159,7 @@ dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
 - 列表里没有想要的模型：选「自定义模型…」，手动填模型 ID。
 - ⚠️ 模型必须支持**图片输入**。sayhand 靠截图看屏幕，纯文本模型无法正常控制电脑。
 - 如果 Key 只配在 Windows 用户环境变量而不是 `.env`，模型刷新会提示找不到 Key；把同一个 Key 也存一份到面板即可（或直接用自定义模型手填）。
+- **思考程度（effort）**：OpenAI 可选 `none / low / medium / high`，DeepSeek 可选 `none / low / high / max`。越高模型思考越多，也越慢、越费 token；DeepSeek 的纯文字快速请求始终使用 `none`。写入 `[provider.<name>] effort`。
 
 ### 4. 上下文大小与会话记忆
 
@@ -175,15 +176,14 @@ dsh plugin --profile web add github:lingxiaoyi666-svg/dsh-sayhand
 - **服务商侧的提示词缓存是自动的**：DeepSeek 上下文硬盘缓存、OpenAI prompt caching 都由服务商自行命中并计费，sayhand 里没有对应开关，它只在账本里统计 `cached_tokens` 并按缓存价计费。
 - **本地不缓存截图**：历史画面只在 sayhand 进程内存里，退出即失；日志默认也不记文字内容。
 
-### 5. 图片相关选项
+### 5. 注意事项
 
-sayhand 是视觉操作工具，**没有「关闭图片」的配置项**——关掉截图它就瞎了。插件把真正存在的图片选项都做了出来：
+截图清晰度、局部放大图这类不常用的图片选项不再放在面板里，只保留下面这些提醒：
 
-| 选项 | 默认 | 说明 |
-| --- | --- | --- |
-| 截图清晰度 `small_height` | OpenAI 600 / DeepSeek 0 | 整屏截图的高度；`0` = 最高清晰度（DeepSeek 默认，不缩小）；可选 0 或 300–1080。越小越省 token 越快，但小字更难辨认 |
-| 点击无变化时附加局部放大图 `show_press` | DeepSeek 开 | 点击后画面没变化时，附上点击处的放大裁剪图（仅 DeepSeek） |
-| 每张截图附加左右半屏放大图 `halves` | 关 | 每次请求都附上放大的左右半屏，更清晰但明显更费 token（仅 DeepSeek） |
+- sayhand 靠**屏幕截图**看屏幕并操作，截图会发送给你选择的服务商（OpenAI 或 DeepSeek）；屏幕上别放密码、密钥等敏感内容。
+- 勾选「允许实际操作电脑（--execute）」后模型会真的点击和输入，可能看错、点错；建议先用演练模式确认行为。
+- 模型必须支持**图片输入**，否则 sayhand 无法看屏幕；模型思考得越多通常越慢、越费 token。
+- 需要细调截图相关参数时，可以直接编辑 sayhand 目录下 `settings.toml` 里的 `small_height`、`show_press`、`halves`，插件不会覆盖它们。
 
 ### 6. 快捷键
 
@@ -199,8 +199,8 @@ sayhand 是视觉操作工具，**没有「关闭图片」的配置项**——�
 
 **规则**（与 sayhand 的 `src/keys.rs` / `src/config.rs` 对齐）：
 
-- `toggle` / `confirm`：一个主键 + Ctrl / Alt / Shift / Win 任意组合；不带修饰键时只能用不影响打字的空闲键（F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps）。
-- `talk`：必须是不带修饰键的**单个空闲键**（同上列表）。
+- `toggle` / `confirm`：一个主键 + Ctrl / Alt / Shift / Win 任意组合，也可以直接设成**单个按键**（包括单个数字或字母，如 `7`、`a`）。单个数字/字母会被 sayhand 全局占用，平时打字按到它会误触发会话或确认，建议优先用修饰键组合或 F 键。
+- `talk`：必须是不带修饰键的**单个空闲键**：F1–F24、Insert、Home、End、PageUp、PageDown、PrintScreen、Pause、ScrollLock、Apps。
 - `toggle` 与 `confirm` 不能相同；`talk` 不能和它们的**主键**相同（如 `toggle = "ctrl+f8"` 时 `talk` 不能用 `f8`）。
 - 系统保留的组合（如 Ctrl+W、Win 键组合、Alt+F4）可能被 Windows 先截走，建议用 `Ctrl+Alt+Shift+字母` 或 F 键组合。
 - 连按两次 `Esc` 停止任务、屏幕顶部停止按钮、`Ctrl+C` 是 sayhand 内部写死的，`[hotkeys]` 里没有对应项，插件也改不了。
@@ -240,12 +240,10 @@ sayhand 是视觉操作工具，**没有「关闭图片」的配置项**——�
 | --- | --- | --- |
 | 服务商 | `[model] provider` | `openai` / `deepseek` |
 | 模型 | `[provider.<name>] model` | 需要支持图片输入 |
+| 思考程度 | `[provider.<name>] effort` | OpenAI：none/low/medium/high；DeepSeek：none/low/high/max |
 | API Key | 同目录 `.env` 的 `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` | 不写进 `settings.toml`，不回传界面 |
 | 上下文大小 | `[provider.<name>] keep_tokens` | 1000–1000000 的整数 |
 | 会话记忆 | `[model] session` | 默认 `true` |
-| 截图清晰度 | `[provider.<name>] small_height` | `0` 或 300–1080 |
-| 局部放大图 | `[provider.deepseek] show_press` | 仅 DeepSeek |
-| 半屏放大图 | `[provider.deepseek] halves` | 仅 DeepSeek |
 | 记录对话文本 | `[log] text` | 默认 `false`，涉及隐私 |
 | 快捷键 | `[hotkeys] toggle / confirm / talk` | 见上文规则 |
 | 实操模式 | 命令行 `--execute` | 插件记住上次选择 |
@@ -306,7 +304,7 @@ dsh-sayhand/
 | GET | `/dsh-sayhand/status` | 运行状态、指定目录、Key 是否配置（不返回 Key）、模型与上下文选项、快捷键、最近 160 行运行日志 |
 | POST | `/dsh-sayhand/location` | `{ dir }` 设置并校验 sayhand 程序目录 |
 | POST | `/dsh-sayhand/config` | `{ provider?, key? }` 切换服务商 / 写入 `.env`；运行中拒绝 |
-| POST | `/dsh-sayhand/options` | `{ model, keepTokens, smallHeight, session, logText, showPress?, halves? }` 写入模型、上下文、图片、日志选项 |
+| POST | `/dsh-sayhand/options` | `{ model, effort, keepTokens, session, logText }` 写入模型、思考程度、上下文、日志选项 |
 | POST | `/dsh-sayhand/hotkeys` | `{ hotkeys: { toggle, confirm, talk } }` 校验冲突并写入 `[hotkeys]` |
 | POST | `/dsh-sayhand/models` | `{ provider? }` 用已保存的 Key 请求服务商 `/models`，仅返回模型 ID 列表 |
 | POST | `/dsh-sayhand/start` | `{ execute: boolean }` 启动 sayhand |
@@ -330,8 +328,8 @@ dsh-sayhand/
 **Q：现在到底有没有缓存？**
 有 `session = true` 的多轮上下文记忆（默认开）；服务商自己的提示词缓存自动生效、没有开关；本地不缓存截图。详见上文「上下文大小与会话记忆」。
 
-**Q：为什么没有关闭图片的勾选？**
-sayhand 全靠截图看屏幕，关掉图片就无法工作，它没有这个配置项。插件提供了真正存在的图片选项：截图清晰度、`show_press`、`halves`。
+**Q：为什么设置里没有图片相关选项？**
+截图清晰度、`show_press`、`halves` 这类不常用的图片选项已经从面板移除，只在「注意事项」里提醒截图会发给服务商、模型必须支持图片输入。需要细调时直接改 `settings.toml` 即可；sayhand 本身没有「关闭图片」的配置项，关掉截图它就无法工作。
 
 **Q：设置里能看到完整的上下文对话吗？**
 不能。完整上下文（含历史截图、系统提示词、请求体）只在 sayhand 内存里，不落盘，也没有对外接口。会话记录面板读取的是日志，默认只能看到字数；勾选「记录对话文本」并重启 sayhand 后可看到你说的话和动作。

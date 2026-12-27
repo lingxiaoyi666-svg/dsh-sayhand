@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
 const RUNTIME_FILE = path.join(STATE_DIR, 'runtime.json');
@@ -162,9 +162,6 @@ function normalizeHotkey(kind, raw) {
     return mains[0];
   }
   if (mains.length !== 1) throw new Error('快捷键需要一个主键（Ctrl/Alt/Shift/Win 之外），例如 ctrl+alt+f10');
-  if (mods.length === 0 && !SPARE_KEYS.has(mains[0])) {
-    throw new Error('不带修饰键的快捷键只能用 F1–F24、Insert、Pause 这类不影响打字的键；字母/数字请搭配 Ctrl、Alt、Shift 或 Win');
-  }
   const ordered = ['ctrl', 'alt', 'shift', 'win'].filter((m) => mods.includes(m));
   ordered.push(mains[0]);
   return ordered.join('+');
@@ -471,20 +468,18 @@ function writeSectionEntries(settingsPath, section, entries) {
   fs.writeFileSync(settingsPath, lines.join(eol), 'utf8');
 }
 
-/** 当前生效服务商的模型、上下文与图片相关选项（带默认值）。 */
+/** 当前生效服务商的模型、思考程度与上下文选项（带默认值）。 */
 function readOptions(settingsPath, provider) {
   const deepseek = provider === 'deepseek';
   const sec = 'provider.' + provider;
   const base = deepseek
-    ? { model: 'deepseek-flash', keepTokens: 18000, smallHeight: 0, showPress: true, halves: false }
-    : { model: 'gpt-6.1-terra', keepTokens: 32000, smallHeight: 600, showPress: false, halves: false };
+    ? { model: 'deepseek-flash', keepTokens: 18000, effort: 'low' }
+    : { model: 'gpt-6.1-terra', keepTokens: 32000, effort: 'none' };
   const model = readSectionString(settingsPath, sec, 'model') || base.model;
   return {
     model,
+    effort: readSectionString(settingsPath, sec, 'effort') || base.effort,
     keepTokens: Math.round(readSectionNumber(settingsPath, sec, 'keep_tokens', base.keepTokens)),
-    smallHeight: Math.round(readSectionNumber(settingsPath, sec, 'small_height', base.smallHeight)),
-    showPress: deepseek ? readSectionBool(settingsPath, sec, 'show_press', base.showPress) : false,
-    halves: deepseek ? readSectionBool(settingsPath, sec, 'halves', base.halves) : false,
     session: readSectionBool(settingsPath, 'model', 'session', true),
     logText: readSectionBool(settingsPath, 'log', 'text', false),
   };
@@ -825,29 +820,20 @@ function installRoutes(ctx, config) {
       }
       next.keepTokens = n;
     }
-    if (body.smallHeight !== undefined) {
-      const n = Number(body.smallHeight);
-      if (!Number.isInteger(n) || !(n === 0 || (n >= 300 && n <= 1080))) {
-        throw new Error('截图清晰度 small_height 需为 0 或 300–1080');
-      }
-      next.smallHeight = n;
+    if (body.effort !== undefined) {
+      const e = String(body.effort).trim().toLowerCase();
+      const allowed = provider === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
+      if (!allowed.includes(e)) throw new Error('思考程度 effort 只支持：' + allowed.join(' / '));
+      next.effort = e;
     }
     if (body.session !== undefined) next.session = body.session === true || body.session === 'true';
     if (body.logText !== undefined) next.logText = body.logText === true || body.logText === 'true';
-    if (provider === 'deepseek') {
-      if (body.showPress !== undefined) next.showPress = body.showPress === true || body.showPress === 'true';
-      if (body.halves !== undefined) next.halves = body.halves === true || body.halves === 'true';
-    }
     const sec = 'provider.' + provider;
     const entries = [
       { key: 'model', literal: JSON.stringify(next.model) },
       { key: 'keep_tokens', literal: String(next.keepTokens) },
-      { key: 'small_height', literal: String(next.smallHeight) },
+      { key: 'effort', literal: JSON.stringify(next.effort) },
     ];
-    if (provider === 'deepseek') {
-      entries.push({ key: 'show_press', literal: next.showPress ? 'true' : 'false' });
-      entries.push({ key: 'halves', literal: next.halves ? 'true' : 'false' });
-    }
     writeSectionEntries(settingsPath, sec, entries);
     writeSectionEntries(settingsPath, 'model', [{ key: 'session', literal: next.session ? 'true' : 'false' }]);
     writeSectionEntries(settingsPath, 'log', [{ key: 'text', literal: next.logText ? 'true' : 'false' }]);

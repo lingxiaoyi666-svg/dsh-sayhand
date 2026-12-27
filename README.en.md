@@ -9,7 +9,7 @@
 > This project is an **unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa**: original author **Lenfaa**, original project **sayhand**, **https://github.com/Lenfaa/sayhand** (MIT License). All credit for sayhand belongs to the original author.
 > This repository only adds DSH integration and packaging as a derivative work; it is not affiliated with or endorsed by Lenfaa.
 
-A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand): a green-glowing one-click toggle next to the chat input, plus a complete settings console for models, context, screenshots, hotkeys and session transcripts — no terminal required. The UI follows DSH's own theme tokens, so it looks right in dark and light mode.
+A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhand): a green-glowing one-click toggle next to the chat input, plus a complete settings console for models, reasoning effort, context, hotkeys and session transcripts — no terminal required. The UI follows DSH's own theme tokens, so it looks right in dark and light mode.
 
 [中文](README.md) · [MIT License](LICENSE) · [Issues](https://github.com/lingxiaoyi666-svg/dsh-sayhand/issues)
 
@@ -29,7 +29,7 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 - 🟢 **One-click toolbar toggle** — placed between the permission selector and the prompt optimizer. Click to start; while running the whole pill turns **green** with “语音控电脑 · 已开启”; click again to stop. Status is polled every 2.5 s, so instances started from the settings panel or CLI are recognised too.
 - 🎛 **Full settings console** — no terminal, no manual file edits.
 - 🧠 **Refresh & choose models** — asks your provider's `/models` endpoint with the stored key, then lets you pick from the dropdown or enter a custom model ID.
-- 🧩 **Every real option exposed** — context budget, multi-turn memory, screenshot clarity, DeepSeek zoom crops, text logging, dry-run/execute mode.
+- 🧩 **The options that matter** — reasoning effort, context budget, multi-turn memory, text logging, dry-run/execute mode; screenshot-related topics are kept as short notes instead of knobs.
 - ⌨️ **Custom hotkeys** — record a key combo or type it (`ctrl+alt+f10`); validated for syntax and conflicts before saving.
 - 📜 **Session transcript** — parses the latest sayhand JSONL run log into “you said / model actions / requests & replies”.
 - 🎨 **Theme-aware** — every colour comes from DSH's `--dsw-alias-*` tokens.
@@ -122,7 +122,7 @@ It reuses the **last used mode** (dry-run or execute), persisted across DSH rest
 | --- | --- |
 | **Running status** | State, PID, mode, last exit code; edit the sayhand folder; refresh |
 | **Model & API key** | Provider switch, key storage, configured indicators |
-| **Model, context & images** | Refresh/choose/custom model; context budget; multi-turn memory; screenshot clarity; DeepSeek zoom crops; transcript text logging |
+| **Model, effort & context** | Refresh/choose/custom model; reasoning effort; context budget; multi-turn memory; transcript text logging; notes |
 | **Run mode** | “Allow real computer control (--execute)”; shows the active hotkeys |
 | **Hotkeys** | Record / type start-stop, confirm and push-to-talk keys; reset to defaults |
 | **Control** | Start (dry-run / execute), Stop |
@@ -135,6 +135,8 @@ It reuses the **last used mode** (dry-run or execute), persisted across DSH rest
 ### Models
 
 “刷新模型列表” calls the current provider's `/models` endpoint with the saved key (15 s timeout) and shows the live list. In Dec 2026 DeepSeek returned `deepseek-flash` and `deepseek-v4-pro`. Choose one or pick “自定义模型…” and type an ID. **The model must accept image input** — sayhand sees the screen through screenshots.
+
+**Reasoning effort (`effort`)** is selectable right below: OpenAI supports `none / low / medium / high`, DeepSeek supports `none / low / high / max`. Higher effort means more thinking, slower replies and more tokens; DeepSeek's quick text-only requests always use `none`.
 
 ### Context size, memory and caching
 
@@ -151,15 +153,14 @@ Presets: 8k / 16k / 32k / 64k / 128k / 256k tokens; custom values already in the
 - **Provider-side prompt caching is automatic** (DeepSeek context disk cache, OpenAI prompt caching). sayhand has no switch for it; it only accounts for `cached_tokens` in its cost ledger.
 - **Screenshots are not cached on disk locally** — they live in sayhand's process memory only.
 
-### Image options
+### Notes
 
-sayhand is a vision agent: there is **no way to turn images off** without making it blind. The plugin exposes the knobs that actually exist:
+Uncommon image knobs such as screenshot clarity and zoom crops are no longer shown in the panel. Only these reminders remain:
 
-| Option | Default | Notes |
-| --- | --- | --- |
-| Screenshot clarity `small_height` | OpenAI 600 / DeepSeek 0 | Height of the full-screen screenshot; `0` = maximum (DeepSeek default). Allowed: 0 or 300–1080 |
-| `show_press` | On for DeepSeek | When a click changes nothing, attach an enlarged crop at the click point |
-| `halves` | Off | Attach enlarged left/right halves to every request; clearer, more tokens |
+- sayhand sees and acts through **screen captures**, which are sent to your chosen provider (OpenAI or DeepSeek). Keep passwords, keys and other sensitive content off the screen.
+- With “Allow real computer control (--execute)” ticked, the model really clicks and types and can misclick — try dry-run first.
+- The model must accept **image input**, and more reasoning effort usually means slower and more expensive.
+- For fine tuning of `small_height`, `show_press` or `halves`, edit `settings.toml` in the sayhand folder directly; the plugin does not overwrite them.
 
 ### Hotkeys
 
@@ -173,8 +174,8 @@ Click “录制”, press the desired combo (`Esc` cancels), or type it manually
 
 Rules (matching sayhand's `src/keys.rs` / `src/config.rs`):
 
-- `toggle` / `confirm`: one main key plus any of Ctrl / Alt / Shift / Win. Without modifiers only “spare” keys are allowed (F1–F24, Insert, Home, End, PageUp, PageDown, PrintScreen, Pause, ScrollLock, Apps).
-- `talk`: exactly one **unmodified spare key**.
+- `toggle` / `confirm`: one main key plus any of Ctrl / Alt / Shift / Win, or a **single key on its own** (a digit or letter such as `7` or `a` is accepted). A bare digit/letter is captured globally by sayhand, so typing it normally will accidentally toggle the session or confirm — prefer modifier combos or F-keys.
+- `talk`: exactly one **unmodified spare key** — F1–F24, Insert, Home, End, PageUp, PageDown, PrintScreen, Pause, ScrollLock or Apps.
 - `toggle` and `confirm` must differ; `talk` cannot share its main key with either (e.g. `toggle = "ctrl+f8"` forbids `talk = "f8"`).
 - Doubling `Esc`, the on-screen stop button and `Ctrl+C` are hard-coded inside sayhand and cannot be changed.
 
@@ -202,7 +203,7 @@ All routes live on DSH's local web server and enforce same-origin (`Sec-Fetch-Si
 | GET | `/dsh-sayhand/status` | State, folder, key presence (never the key), model/context options, hotkeys, last 160 log lines |
 | POST | `/dsh-sayhand/location` | `{ dir }` validate & store the sayhand folder |
 | POST | `/dsh-sayhand/config` | `{ provider?, key? }` switch provider / write `.env`; refused while running |
-| POST | `/dsh-sayhand/options` | `{ model, keepTokens, smallHeight, session, logText, showPress?, halves? }` |
+| POST | `/dsh-sayhand/options` | `{ model, effort, keepTokens, session, logText }` |
 | POST | `/dsh-sayhand/hotkeys` | `{ hotkeys: { toggle, confirm, talk } }` validate and save |
 | POST | `/dsh-sayhand/models` | `{ provider? }` live model IDs from the provider |
 | POST | `/dsh-sayhand/start` | `{ execute: boolean }` |
@@ -232,7 +233,7 @@ All routes live on DSH's local web server and enforce same-origin (`Sec-Fetch-Si
 
 **Is there caching?** Multi-turn memory via `session = true` (default), automatic provider prompt caching without a switch, and no local screenshot cache. See above.
 
-**Why no checkbox to disable images?** sayhand cannot work without screenshots and has no such setting; the plugin exposes the real image knobs instead.
+**Why are there no image options in the panel?** Screenshot clarity, `show_press` and `halves` were removed from the panel as low-value knobs; only the notes remain. Edit `settings.toml` directly if you need them. sayhand has no way to disable screenshots — it cannot work without them.
 
 **Can I see the full context conversation?** No — only the log-based transcript. Enable `log.text` to record spoken/typed words.
 
