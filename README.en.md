@@ -18,7 +18,7 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
 
-## New in v1.3.3
+## New in v1.3.4
 
 - **Type at the top of the screen**: after starting via the Sayhand toggle, a styled input bar appears at the top center; press Enter or click Send.
 - **Persistent context**: the conversation is saved to `context.json` in the sayhand folder and survives restarts. Added Clear session and Export session (Markdown).
@@ -30,7 +30,7 @@ A native DSH plugin that wraps [Lenfaa/sayhand](https://github.com/Lenfaa/sayhan
 - **One-click send-box toggle**: the Control section now has a Close send box / Open send box button. Closing hides the top send box immediately while voice input stays available; opening restores it.
 - **Ready at startup**: starting from the input toggle or the Control section opens the session immediately, and "就绪" (ready) appears at the top without waiting for you to speak first.
 - **Persistent transcript and run log**: the transcript reads the latest 30 runs, and the run log is stored in the plugin's `run-log.txt`. Closing sayhand or DSH no longer hides earlier conversations and logs.
-- **Clear conversation vs. clear logs**: Clear session only clears the AI context; the transcript and run log stay. A new Clear logs button clears the transcript and run log (the cost ledger `costs.jsonl` is kept for today's total).
+- **Clear conversation vs. clear logs**: Clear session clears the AI context and the transcript while keeping the run log; new conversation continues to be recorded. Clear logs clears both the transcript and the run log. The cost ledger `costs.jsonl` is kept in both cases for today's total.
 - **RMB cost and cache stats**: DeepSeek usage is priced directly from the official CNY price list, not by multiplying a USD estimate by 7.2. `deepseek-flash` off-peak rates are CNY 0.02 (cache hit), 1 (cache miss), and 4 (output) per million tokens; `deepseek-v4-pro` is 0.15 / 4.5 / 13.5. Beijing weekday peak hours (09:00–12:00, 14:00–18:00) double those rates; ASR is CNY 0.39/hour. Other models fall back to 1 USD ≈ 7.2 CNY. The footer's "today" total comes from `costs.jsonl` and includes ASR and every recorded call, alongside today's cache-hit percentage.
 - **Chat-style transcript**: user messages, AI replies, expandable reasoning, and tool actions are rendered like the DSH chat window; the context usage ring updates after new messages.
 

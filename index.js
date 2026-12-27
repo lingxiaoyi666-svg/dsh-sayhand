@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.3';
+const VERSION = '1.3.4';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -1129,7 +1129,9 @@ function installRoutes(ctx, config) {
         } else if (ev === 'answered') {
           text = '← 模型已返回' + (j.ms !== undefined ? '（' + j.ms + ' ms）' : '');
         } else if (ev === 'ask_failed') text = '✗ 请求失败：' + (j.error || '');
-        else if (ev === 'task_end') text = '任务结束：' + (j.why || '');
+        else if (ev === 'task_end') {
+          if (j.why !== '清空会话') text = '任务结束：' + (j.why || '');
+        }
         else if (ev === 'session_open') text = '会话开始';
         else if (ev === 'session_closed') text = '会话结束：' + (j.why || '');
         else if (ev === 'start') text = '启动：' + (j.model || '') + ' @ ' + (j.provider || '');
@@ -1234,12 +1236,13 @@ function installRoutes(ctx, config) {
           messages.push({ role: 'assistant', kind: 'action', name, args: args != null ? args : rawAction, reasoning, output: call ? call.output : '' });
         }
       } else if (ev === 'task_end') {
-        messages.push({ role: 'system', text: '任务结束：' + (j.why || '') });
+        if (j.why !== '清空会话') messages.push({ role: 'system', text: '任务结束：' + (j.why || '') });
       } else if (ev === 'session_open') {
         messages.push({ role: 'system', text: '会话开始' });
       } else if (ev === 'session_closed') {
         messages.push({ role: 'system', text: '会话结束：' + (j.why || '') });
       } else if (ev === 'compact' || ev === 'anew' || ev === 'session_clear') {
+        if (ev === 'session_clear' || (ev === 'anew' && j.why === 'clear')) continue;
         messages.push({ role: 'system', text: ev === 'compact' ? '上下文已压缩' : ev === 'anew' ? '上下文已重置' : '会话已清空' });
       }
     }
@@ -1525,7 +1528,34 @@ function installRoutes(ctx, config) {
       path: '/dsh-sayhand/clear',
       method: 'POST',
       run: () => {
-        // 只清 AI 上下文；会话记录和运行日志保留，要清它们用“清空日志”。
+        // 清 AI 上下文和会话记录；运行日志保留，要清运行日志用“清空日志”。
+        let clearFile = '';
+        let clearT = 0;
+        try {
+          const logDirName = readSectionString(settingsPath, 'log', 'dir') || 'logs';
+          const logDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
+          const files = fs.readdirSync(logDir)
+            .filter((n) => /^run-\d{8}-\d{6}-\d+(?:\.\d+)?\.jsonl$/.test(n))
+            .map((n) => ({ name: n, full: path.join(logDir, n), mtimeMs: fs.statSync(path.join(logDir, n)).mtimeMs }))
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
+          if (files.length) {
+            clearFile = files[0].name;
+            const lines = fs.readFileSync(files[0].full, 'utf8').split(/\r?\n/).reverse();
+            for (const line of lines) {
+              try {
+                const j = JSON.parse(line);
+                if (typeof j.t === 'number') {
+                  clearT = j.t;
+                  break;
+                }
+              } catch {
+                /* 继续往前找 */
+              }
+            }
+          }
+        } catch {
+          /* 没有日志时只按时间过滤 */
+        }
         if (livePid()) sendInput('/clear');
         else if (dir) {
           try {
@@ -1536,6 +1566,7 @@ function installRoutes(ctx, config) {
             /* 本来就没有 */
           }
         }
+        savePrefs({ logsClearedAt: Date.now(), logsClearFile: clearFile, logsClearT: clearT });
         return { ok: true };
       },
     },

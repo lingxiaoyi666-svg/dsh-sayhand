@@ -514,7 +514,7 @@ window.__ModuleLoader__.load({
         try {
           await api(BASE + '/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
           setText('');
-          setNotice('上下文已清空，不再记得之前内容；会话记录仍保留');
+          setNotice('上下文和会话记录已清空，运行日志保留');
           refreshTranscript();
         } catch (e) {
           setActionErr(msg(e));
