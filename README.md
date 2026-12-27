@@ -18,7 +18,7 @@
 ![DSH Plugin](https://img.shields.io/badge/DSH-plugin-7c3fe6?style=flat-square)
 ![sayhand](https://img.shields.io/badge/sayhand-0.1.0%2B-1f2328?style=flat-square)
 
-## v1.4.0 新增
+## v1.4.1 新增
 
 - **屏幕顶部直接打字**：点「语音控电脑」启动后，屏幕顶部中间会出现输入框，按 Enter 或点「发送」即可；样式与 sayhand 的顶部提示条一致。
 - **上下文持久化**：会话保存在 sayhand 目录的 `context.json`，关闭再打开仍保留；支持「清空会话」和「导出会话」（Markdown）。
@@ -35,7 +35,7 @@
 - **清空只清零缓存命中率**：`清空会话` 或 `清空日志` 会把右下角的缓存命中率归零，累计花费保持不变；之后的新调用重新计算缓存命中率。历史日期仍可查，原始账单 `costs.jsonl` 不删除。
 - **运行日志人民币显示**：DeepSeek 费用按官方中文价目表直接以人民币计算，不再用美元乘 7.2 估算。`deepseek-flash` 空闲时段为缓存命中 0.02 元、缓存未命中 1 元、输出 4 元每百万 tokens；`deepseek-v4-pro` 为 0.15 / 4.5 / 13.5 元；北京时间工作日 9:00–12:00、14:00–18:00 高峰时段翻倍；ASR 按限时价 0.39 元/小时。其他模型才按 1 USD≈7.2 CNY 估算。右下角「今日累计」来自 `costs.jsonl`，包含语音识别等全部费用；同时显示今日缓存命中率（%）。
 - **费用按日期查看**：运行日志右下角新增日期下拉框，可查看今天、昨天及往前最多 6 天（共 7 天）的累计花费和缓存命中率；数据来自 `costs.jsonl`，包含语音识别等全部费用。
-- **自定义 API（模型）**：设置里新增「自定义 API（模型）」卡片，填写 Provider ID、API 协议（OpenAI 兼容 / DeepSeek 兼容）、API 地址、模型 ID 和 API 密钥，点「添加并使用」会写入 sayhand 的 `settings.toml` / `.env`，并把该服务商加入模型下拉框。需要网关兼容 OpenAI Responses API；只支持 Chat Completions 的网关不能直接使用。
+- **自定义 API（模型）**：服务商下拉框后面新增「自定义 API…」按钮，点击弹出对话框；填写 Provider ID、API 协议（OpenAI 兼容 / DeepSeek 兼容）、API 地址、模型 ID 和 API 密钥，点「添加并使用」会写入 sayhand 的 `settings.toml` / `.env`，并把该服务商加入模型下拉框。需要网关兼容 OpenAI Responses API；只支持 Chat Completions 的网关不能直接使用。
 - **会话记录改成对话视图**：像 DSH 聊天窗口一样显示你的消息、AI 回复、可展开的思考过程（reasoning）和工具动作；上下文用量圆环会在每次收到新消息后更新。
 
 > 以上功能依赖配套的 sayhand 扩展版（支持任意热键、上下文持久化、拖动、颜色/位置和 `/compact`、`/clear` 指令）。本仓库当前不附带该扩展版二进制。

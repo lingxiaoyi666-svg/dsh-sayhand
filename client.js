@@ -261,6 +261,7 @@ window.__ModuleLoader__.load({
       const [customUrl, setCustomUrl] = useState('');
       const [customModel, setCustomModel] = useState('');
       const [customKey, setCustomKey] = useState('');
+      const [showCustomModal, setShowCustomModal] = useState(false);
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -414,6 +415,7 @@ window.__ModuleLoader__.load({
           setModels([]);
           setModelCustom(false);
           setCustomKey('');
+          setShowCustomModal(false);
           setNotice('已添加自定义服务商：' + (r.provider || customId.trim()) + '，下次启动 sayhand 生效');
         } catch (e) {
           setActionErr(msg(e));
@@ -791,6 +793,20 @@ window.__ModuleLoader__.load({
             h('option', { value: 'openai', style: OPTION_STYLE }, 'OpenAI（支持 Live 语音）'),
             h('option', { value: 'deepseek', style: OPTION_STYLE }, 'DeepSeek（按键说话 / 打字）'),
             ...customProviders.map((c) => h('option', { key: c.id, value: c.id, style: OPTION_STYLE }, c.id + '（自定义 API）'))
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, running || busyAny ? S.disabled : null),
+              disabled: running || busyAny,
+              onClick: () => {
+                setActionErr('');
+                setNotice('');
+                setShowCustomModal(true);
+              },
+            },
+            '自定义 API…'
           )
         ),
         h(
@@ -823,10 +839,19 @@ window.__ModuleLoader__.load({
         )
       );
 
-      const customCard = h(
+      const customModal = showCustomModal
+        ? h(
         'div',
-        { style: S.card },
-        h('div', { style: S.sectionTitle }, '自定义 API（模型）'),
+        { style: { position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }, onClick: (e) => { if (e.target === e.currentTarget) setShowCustomModal(false); } },
+        h(
+        'div',
+        { style: Object.assign({}, S.card, { width: 'min(580px, 100%)', maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto', margin: 0, boxShadow: '0 24px 64px rgba(0,0,0,0.55)' }), onClick: (e) => e.stopPropagation() },
+        h(
+          'div',
+          { style: Object.assign({}, S.sectionTitle, { display: 'flex', justifyContent: 'space-between', alignItems: 'center' }) },
+          h('span', null, '添加自定义 API'),
+          h('button', { type: 'button', 'aria-label': '关闭', style: { background: 'transparent', border: 'none', color: 'inherit', fontSize: '22px', cursor: 'pointer', lineHeight: 1, opacity: 0.7, padding: '0 4px' }, onClick: () => setShowCustomModal(false) }, '×')
+        ),
         h(
           'div',
           { style: S.row },
@@ -911,7 +936,8 @@ window.__ModuleLoader__.load({
           )
         ),
         h('div', { style: { marginTop: '8px', fontSize: '12px', opacity: 0.6 } }, '需要兼容 OpenAI Responses API；只支持 Chat Completions 的网关不能直接使用。')
-      );
+      )
+    ) : null;
 
       const opt = optDraft || (status && status.options) || null;
       const providerPending = !!(status && provider !== status.provider);
@@ -1544,7 +1570,7 @@ window.__ModuleLoader__.load({
         header,
         statusCard,
         configCard,
-        customCard,
+        customModal,
         optionsCard,
         contextCard,
         modeCard,
