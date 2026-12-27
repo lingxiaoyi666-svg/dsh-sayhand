@@ -17,11 +17,12 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
 const RUNTIME_FILE = path.join(STATE_DIR, 'runtime.json');
+const RUN_LOG_FILE = path.join(STATE_DIR, 'run-log.txt');
 const MAX_BODY = 64 * 1024;
 const MAX_LOG_LINES = 400;
 const PROVIDERS = ['openai', 'deepseek'];
@@ -637,6 +638,15 @@ function installRoutes(ctx, config) {
       if (!s) continue;
       logs.push(s);
       if (logs.length > MAX_LOG_LINES) logs.splice(0, logs.length - MAX_LOG_LINES);
+      try {
+        fs.mkdirSync(STATE_DIR, { recursive: true });
+        fs.appendFileSync(RUN_LOG_FILE, s + '\n', 'utf8');
+        if (fs.statSync(RUN_LOG_FILE).size > 1024 * 1024) {
+          fs.writeFileSync(RUN_LOG_FILE, logs.join('\n') + '\n', 'utf8');
+        }
+      } catch {
+        /* 持久化运行日志失败不影响当前显示 */
+      }
     }
   }
 
@@ -735,7 +745,7 @@ function installRoutes(ctx, config) {
       pid: pid || null,
       execute: running ? runningMode(pid) : mode,
       startedAt: running && child && pid === child.pid ? startedAt : (running ? (readRuntime()?.startedAt || 0) : 0),
-      logs: logs.slice(-160),
+      logs: logs.slice(-MAX_LOG_LINES),
       exit: exitInfo,
       recovered: running && !(child && child.pid === pid),
     };
@@ -797,7 +807,6 @@ function installRoutes(ctx, config) {
     } catch {
       /* 日志文本写不进去不影响启动 */
     }
-    logs = [];
     exitInfo = null;
     mode = execute === true;
     savePrefs({ execute: mode });
@@ -1064,9 +1073,9 @@ function installRoutes(ctx, config) {
     if (!files.length) return { ok: true, file: null, textEnabled, entries: [], note: '还没有运行日志' };
     const chosen = all ? files.slice(0, 30).reverse() : [files[0]];
     const prefs = readPrefs();
-    const clearedAt = Number(prefs.clearedAt || 0);
-    const clearFile = String(prefs.clearFile || '');
-    const clearT = Number(prefs.clearT || 0);
+    const clearedAt = Number(prefs.logsClearedAt || 0);
+    const clearFile = String(prefs.logsClearFile || '');
+    const clearT = Number(prefs.logsClearT || 0);
     const textOf = (v) => {
       if (typeof v === 'string') return v;
       if (v && typeof v.chars === 'number') return '（未记录文本，' + v.chars + ' 字）';
@@ -1074,8 +1083,15 @@ function installRoutes(ctx, config) {
     };
     const entries = [];
     const raw = [];
+    const clearedWall = clearedAt ? clearedAt + 8 * 3600 * 1000 : 0;
     for (const file of chosen) {
-      if (clearedAt && file.mtimeMs < clearedAt - 2000) continue;
+      if (clearedWall) {
+        const fm = file.name.match(/^run-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/);
+        if (fm) {
+          const startWall = Date.UTC(Number(fm[1]), Number(fm[2]) - 1, Number(fm[3]), Number(fm[4]), Number(fm[5]), Number(fm[6]));
+          if (startWall < clearedWall - 2000 && file.name !== clearFile) continue;
+        } else if (file.mtimeMs < clearedAt - 2000) continue;
+      }
       const size = fs.statSync(file.full).size;
       const start = Math.max(0, size - (all ? 2 * 1024 * 1024 : 256 * 1024));
       const fd = fs.openSync(file.full, 'r');
@@ -1156,40 +1172,62 @@ function installRoutes(ctx, config) {
     } catch {
       /* 没有 context.json 时只用日志里的动作文本 */
     }
+    // Match the saved context to the newest calls first, so older runs never steal the latest reasoning.
+    const callLog = [];
+    for (const j of raw) {
+      if (j.ev !== 'call') continue;
+      const rawAction = typeof j.action === 'string' ? j.action : JSON.stringify(j.action || '');
+      const m = rawAction.match(/^([a-z_]+)/);
+      let replyText = '';
+      if (m && m[1] === 'reply') {
+        const s = rawAction.match(/^reply\(("(?:[^"\\]|\\.)*")/);
+        if (s) {
+          try {
+            replyText = JSON.parse(s[1]);
+          } catch {
+            replyText = s[1];
+          }
+        }
+      }
+      callLog.push({ j, rawAction, name: m ? m[1] : '', replyText });
+    }
+    const assigned = new Map();
+    let hi = contextCalls.length - 1;
+    for (let li = callLog.length - 1; li >= 0; li--) {
+      const item = callLog[li];
+      if (!item.name || item.rawAction === 'wait(User)') continue;
+      for (let k = hi; k >= 0; k--) {
+        const c = contextCalls[k];
+        if (c.name !== item.name) continue;
+        if (item.name === 'reply') {
+          const savedText = c.args && typeof c.args === 'object' ? String(c.args.text || '') : '';
+          if (!savedText || (savedText !== item.replyText && !savedText.startsWith(item.replyText))) continue;
+        }
+        assigned.set(li, c);
+        hi = k - 1;
+        break;
+      }
+    }
     const messages = [];
-    let ci = 0;
+    let callIndex = 0;
     for (const j of raw) {
       const ev = j.ev;
       if (ev === 'said' || ev === 'live_said') {
         messages.push({ role: 'user', text: textOf(j.text) });
       } else if (ev === 'call') {
-        const rawAction = typeof j.action === 'string' ? j.action : JSON.stringify(j.action || '');
+        const li = callIndex++;
+        const item = callLog[li];
+        const rawAction = item ? item.rawAction : '';
         if (rawAction === 'wait(User)') continue;
-        const nameMatch = rawAction.match(/^([a-z_]+)/);
-        const lname = nameMatch ? nameMatch[1] : '';
-        let idx = -1;
-        for (let k = ci; k < contextCalls.length; k++) {
-          if (contextCalls[k].name === lname) {
-            idx = k;
-            break;
-          }
-        }
-        const call = idx >= 0 ? contextCalls[idx] : null;
-        if (idx >= 0) ci = idx + 1;
+        const lname = item ? item.name : '';
+        const call = assigned.get(li) || null;
         const name = call ? call.name : lname || 'action';
         const args = call ? call.args : null;
         const reasoning = call ? call.reasoning : '';
         if (name === 'reply') {
           let text = args && typeof args === 'object' ? String(args.text || '') : '';
           if (!text) {
-            const m = rawAction.match(/^reply\(("(?:[^"\\]|\\.)*")/);
-            if (m) {
-              try {
-                text = JSON.parse(m[1]);
-              } catch {
-                text = m[1];
-              }
-            }
+            text = item ? item.replyText : '';
           }
           messages.push({ role: 'assistant', kind: 'reply', text: text || rawAction, reasoning });
         } else {
@@ -1382,7 +1420,7 @@ function installRoutes(ctx, config) {
     {
       path: '/dsh-sayhand/transcript',
       method: 'GET',
-      run: () => readTranscript(false),
+      run: () => readTranscript(true),
     },
     {
       path: '/dsh-sayhand/start',
@@ -1442,7 +1480,7 @@ function installRoutes(ctx, config) {
       },
     },
     {
-      path: '/dsh-sayhand/clear',
+      path: '/dsh-sayhand/clear-logs',
       method: 'POST',
       run: () => {
         let clearFile = '';
@@ -1472,6 +1510,22 @@ function installRoutes(ctx, config) {
         } catch {
           /* 没有日志时只按时间过滤 */
         }
+        logs = [];
+        try {
+          fs.mkdirSync(STATE_DIR, { recursive: true });
+          fs.writeFileSync(RUN_LOG_FILE, '', 'utf8');
+        } catch {
+          /* 清空不了时至少清空内存显示 */
+        }
+        savePrefs({ logsClearedAt: Date.now(), logsClearFile: clearFile, logsClearT: clearT });
+        return buildStatus();
+      },
+    },
+    {
+      path: '/dsh-sayhand/clear',
+      method: 'POST',
+      run: () => {
+        // 只清 AI 上下文；会话记录和运行日志保留，要清它们用“清空日志”。
         if (livePid()) sendInput('/clear');
         else if (dir) {
           try {
@@ -1482,8 +1536,6 @@ function installRoutes(ctx, config) {
             /* 本来就没有 */
           }
         }
-        logs = [];
-        savePrefs({ clearedAt: Date.now(), clearFile, clearT });
         return { ok: true };
       },
     },
@@ -1512,6 +1564,22 @@ function installRoutes(ctx, config) {
       },
     },
   ];
+
+  // 运行日志落盘：已有存档就直接读；第一次升级时从 sayhand 的历史 JSONL 补齐，之后不再重复补。
+  try {
+    fs.mkdirSync(STATE_DIR, { recursive: true });
+    if (fs.existsSync(RUN_LOG_FILE)) {
+      logs = fs.readFileSync(RUN_LOG_FILE, 'utf8').split(/\r?\n/).filter(Boolean).slice(-MAX_LOG_LINES);
+    } else {
+      if (dir) {
+        const tr = readTranscript(true);
+        logs = tr.entries.slice(-MAX_LOG_LINES).map((e) => e.text);
+      }
+      fs.writeFileSync(RUN_LOG_FILE, logs.length ? logs.join('\n') + '\n' : '', 'utf8');
+    }
+  } catch {
+    /* 第一次运行或日志目录不可读时保持空日志 */
+  }
 
   ctx.inject(['webServer'], (host) => {
     host.effect(() => {

@@ -514,8 +514,24 @@ window.__ModuleLoader__.load({
         try {
           await api(BASE + '/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
           setText('');
-          setNotice('会话已清空，不再记得之前的内容');
+          setNotice('上下文已清空，不再记得之前内容；会话记录仍保留');
           refreshTranscript();
+        } catch (e) {
+          setActionErr(msg(e));
+        } finally {
+          setBusy('');
+        }
+      }, [busy, refreshTranscript]);
+
+      const clearLogsNow = useCallback(async () => {
+        if (busy) return;
+        beginAction();
+        setBusy('clearLogs');
+        try {
+          const r = await api(BASE + '/clear-logs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+          if (r && r.ok) setStatus(r);
+          refreshTranscript();
+          setNotice('运行日志和会话记录已清空');
         } catch (e) {
           setActionErr(msg(e));
         } finally {
@@ -1233,6 +1249,16 @@ window.__ModuleLoader__.load({
               onClick: exportNow,
             },
             busy === 'export' ? '导出中…' : '导出会话'
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, busyAny ? S.disabled : null),
+              disabled: busyAny,
+              onClick: clearLogsNow,
+            },
+            busy === 'clearLogs' ? '清空中…' : '清空日志'
           ),
           h(
             'button',
