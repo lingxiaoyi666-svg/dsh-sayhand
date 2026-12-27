@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.8';
+const VERSION = '1.4.0';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -38,7 +38,8 @@ function isSayhandDir(d) {
 }
 
 function cnyRateFor(provider, model) {
-  if (provider === 'deepseek') return String(model || '').toLowerCase().includes('pro') ? 150 / 22 : 20 / 3;
+  const m = String(model || '').toLowerCase();
+  if (provider === 'deepseek' || m.includes('deepseek')) return m.includes('pro') ? 150 / 22 : 20 / 3;
   return USD_CNY;
 }
 
@@ -476,9 +477,9 @@ function writeSectionEntries(settingsPath, section, entries) {
 }
 
 /** 当前生效服务商的模型、思考程度与上下文选项（带默认值）。 */
-function readOptions(settingsPath, provider) {
-  const deepseek = provider === 'deepseek';
-  const sec = 'provider.' + provider;
+  function readOptions(settingsPath, provider) {
+    const sec = 'provider.' + provider;
+    const deepseek = (readSectionString(settingsPath, sec, 'api') || provider) === 'deepseek';
   const base = deepseek
     ? { model: 'deepseek-flash', keepTokens: 18000, effort: 'low' }
     : { model: 'gpt-6.1-terra', keepTokens: 32000, effort: 'none' };
@@ -714,10 +715,11 @@ function installRoutes(ctx, config) {
     const provider = readProvider(settingsPath);
     const envMap = parseEnv(readText(envPath));
     const keyEnv = keyEnvFor(settingsPath, provider);
-    const keys = {
-      openai: !!(process.env.OPENAI_API_KEY || envMap.get('OPENAI_API_KEY')),
-      deepseek: !!(process.env.DEEPSEEK_API_KEY || envMap.get('DEEPSEEK_API_KEY')),
-    };
+    const keys = {};
+    for (const id of providerIds()) {
+      const env = keyEnvFor(settingsPath, id);
+      keys[id] = !!(process.env[env] || envMap.get(env));
+    }
     const pid = livePid();
     const running = !!pid;
     const options = readOptions(settingsPath, provider);
@@ -739,6 +741,8 @@ function installRoutes(ctx, config) {
       keyEnv,
       hasKey: !!(process.env[keyEnv] || envMap.get(keyEnv)),
       keys,
+      customProviders: customProviderList(),
+      providerApi: readSectionString(settingsPath, 'provider.' + provider, 'api') || provider,
       hotkeys: readHotkeys(settingsPath),
       defaultHotkeys: { ...DEFAULT_HOTKEYS },
       options,
@@ -902,11 +906,97 @@ function installRoutes(ctx, config) {
     return true;
   }
 
+  function providerIds() {
+    const ids = ['openai', 'deepseek'];
+    for (const line of readText(settingsPath).split(/\r?\n/)) {
+      const m = line.match(/^\s*\[provider\.([^\]]+)\]\s*(?:#.*)?$/);
+      if (m) {
+        const id = m[1].trim();
+        if (id && !ids.some((x) => x.toLowerCase() === id.toLowerCase())) ids.push(id);
+      }
+    }
+    return ids;
+  }
+
+  function customProviderList() {
+    return providerIds().filter((id) => !PROVIDERS.includes(id.toLowerCase())).map((id) => {
+      const sec = 'provider.' + id;
+      const keyEnv = keyEnvFor(settingsPath, id);
+      const envMap = parseEnv(readText(envPath));
+      return {
+        id,
+        api: readSectionString(settingsPath, sec, 'api') || 'openai',
+        url: readSectionString(settingsPath, sec, 'url') || '',
+        model: readSectionString(settingsPath, sec, 'model') || '',
+        hasKey: !!(envMap.get(keyEnv) || process.env[keyEnv]),
+      };
+    });
+  }
+
+  function writeCustomProvider(body) {
+    if (!dir || !isSayhandDir(dir)) throw new Error('还没找到 sayhand.exe：请先安装 sayhand');
+    if (livePid()) throw new Error('sayhand 正在运行，先停止再修改服务商');
+    const id = String((body && body.id) || '').trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(id)) throw new Error('Provider ID 只能使用字母、数字、下划线和短横线，且以字母或数字开头（最多 32 个字符）');
+    if (PROVIDERS.includes(id.toLowerCase())) throw new Error('Provider ID 不能用 openai 或 deepseek，直接选内置的即可');
+    const api = String((body && body.api) || 'openai').toLowerCase();
+    if (!['openai', 'deepseek'].includes(api)) throw new Error('API 协议只支持 openai 或 deepseek');
+    let url = String((body && body.url) || '').trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[^\s"']+$/i.test(url)) throw new Error('API 地址需要是 http:// 或 https:// 开头的 URL');
+    const model = String((body && body.model) || '').trim();
+    if (!model) throw new Error('模型 ID 不能为空');
+    if (/[\r\n"]/.test(model) || model.length > 200) throw new Error('模型 ID 不合法');
+    const sec = 'provider.' + id;
+    const keyEnv = readSectionString(settingsPath, sec, 'key_env') || (id.toUpperCase().replace(/[^A-Z0-9]/g, '_') + '_API_KEY');
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(keyEnv)) throw new Error('API Key 的环境变量名不合法');
+    const rawKey = body && body.key != null ? String(body.key).trim() : '';
+    if (rawKey && (/[\s\r\n]/.test(rawKey) || rawKey.length > 512)) throw new Error('API Key 不能包含空白或换行，也不能超过 512 个字符');
+    const text = readText(settingsPath);
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const lines = text.split(/\r?\n/);
+    const secLines = [
+      '[provider.' + id + ']',
+      'api = "' + api + '"',
+      'url = "' + url + '"',
+      'key_env = "' + keyEnv + '"',
+      'model = "' + model + '"',
+      'live = ""',
+      'transcribe = "' + (api === 'deepseek' ? 'deepseek' : 'openai') + '"',
+    ];
+    const out = [];
+    let skipping = false;
+    let replaced = false;
+    for (const line of lines) {
+      const h = line.match(/^\s*\[([^\]]+)\]\s*(?:#.*)?$/);
+      if (h) {
+        if (h[1].trim() === sec) {
+          skipping = true;
+          replaced = true;
+          continue;
+        }
+        if (skipping) {
+          out.push(...secLines, '');
+          skipping = false;
+        }
+      }
+      if (!skipping) out.push(line);
+    }
+    if (skipping) out.push(...secLines, '');
+    if (!replaced) {
+      while (out.length && out[out.length - 1] === '') out.pop();
+      out.push('', ...secLines, '');
+    }
+    fs.writeFileSync(settingsPath, out.join(eol), 'utf8');
+    if (rawKey) writeEnvKey(envPath, keyEnv, rawKey);
+    writeProvider(settingsPath, id);
+    return id;
+  }
+
   function saveConfig(body) {
     if (!dir || !isSayhandDir(dir)) throw new Error('还没找到 sayhand.exe：请先安装 sayhand，并在面板「运行状态」里填写它的程序目录');
     if (body.provider !== undefined) {
       const p = String(body.provider);
-      if (!PROVIDERS.includes(p)) throw new Error('只支持 openai 或 deepseek');
+      if (!providerIds().some((x) => x.toLowerCase() === p.toLowerCase())) throw new Error('未知服务商：' + p);
       if (p !== readProvider(settingsPath)) writeProvider(settingsPath, p);
     }
     const provider = readProvider(settingsPath);
@@ -951,7 +1041,8 @@ function installRoutes(ctx, config) {
     }
     if (body.effort !== undefined) {
       const e = String(body.effort).trim().toLowerCase();
-      const allowed = provider === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
+      const apiName = readSectionString(settingsPath, 'provider.' + provider, 'api') || provider;
+      const allowed = apiName === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
       if (!allowed.includes(e)) throw new Error('思考程度 effort 只支持：' + allowed.join(' / '));
       next.effort = e;
     }
@@ -1022,7 +1113,8 @@ function installRoutes(ctx, config) {
   /** 用当前服务商的 API Key 向 /models 要模型列表。Key 只在本机请求头里用，不回传。 */
   async function listModels(body) {
     if (!dir || !isSayhandDir(dir)) throw new Error('还没找到 sayhand.exe：请先安装 sayhand，并在面板「运行状态」里填写它的程序目录');
-    const provider = PROVIDERS.includes(String(body && body.provider)) ? String(body.provider) : readProvider(settingsPath);
+    const wanted = String((body && body.provider) || '');
+    const provider = providerIds().find((x) => x.toLowerCase() === wanted.toLowerCase()) || readProvider(settingsPath);
     const envMap = parseEnv(readText(envPath));
     const keyEnv = keyEnvFor(settingsPath, provider);
     const key = process.env[keyEnv] || envMap.get(keyEnv);
@@ -1405,6 +1497,14 @@ function installRoutes(ctx, config) {
       run: (body) => {
         if (livePid()) throw new Error('sayhand 正在运行，先停止再修改设置');
         saveConfig(body);
+        return buildStatus();
+      },
+    },
+    {
+      path: '/dsh-sayhand/custom-provider',
+      method: 'POST',
+      run: (body) => {
+        writeCustomProvider(body);
         return buildStatus();
       },
     },

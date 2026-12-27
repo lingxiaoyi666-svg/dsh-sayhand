@@ -256,6 +256,11 @@ window.__ModuleLoader__.load({
       const [showTextInput, setShowTextInput] = useState(true);
       const [statsDate, setStatsDate] = useState(beijingDayKey(0));
       const [pastStats, setPastStats] = useState(null);
+      const [customId, setCustomId] = useState('');
+      const [customApi, setCustomApi] = useState('openai');
+      const [customUrl, setCustomUrl] = useState('');
+      const [customModel, setCustomModel] = useState('');
+      const [customKey, setCustomKey] = useState('');
       const [dirInput, setDirInput] = useState('');
       const [dirBusy, setDirBusy] = useState(false);
       const loadedRef = useRef(false);
@@ -386,6 +391,36 @@ window.__ModuleLoader__.load({
           setBusy('');
         }
       }, [busy, provider, keyInput]);
+
+      const addCustomProvider = useCallback(async () => {
+        if (busy) return;
+        beginAction();
+        setBusy('custom');
+        try {
+          const r = await api(BASE + '/custom-provider', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              id: customId.trim(),
+              api: customApi,
+              url: customUrl.trim(),
+              model: customModel.trim(),
+              key: customKey.trim(),
+            }),
+          });
+          setStatus(r);
+          setProvider(r.provider || customId.trim());
+          setOptDraft(r.options ? { ...r.options } : null);
+          setModels([]);
+          setModelCustom(false);
+          setCustomKey('');
+          setNotice('已添加自定义服务商：' + (r.provider || customId.trim()) + '，下次启动 sayhand 生效');
+        } catch (e) {
+          setActionErr(msg(e));
+        } finally {
+          setBusy('');
+        }
+      }, [busy, customId, customApi, customUrl, customModel, customKey]);
 
       const start = useCallback(async () => {
         if (busy) return;
@@ -665,7 +700,9 @@ window.__ModuleLoader__.load({
       }
 
       const currentHasKey = !!(status && status.keys && status.keys[provider]);
-      const providerLabel = provider === 'deepseek' ? 'DeepSeek' : 'OpenAI';
+      const customProviders = status && Array.isArray(status.customProviders) ? status.customProviders : [];
+      const providerApi = provider === 'deepseek' ? 'deepseek' : provider === 'openai' ? 'openai' : ((customProviders.find((c) => c.id === provider) || {}).api || 'openai');
+      const providerLabel = provider === 'deepseek' ? 'DeepSeek' : provider === 'openai' ? 'OpenAI' : provider;
       const busyAny = !!busy;
       const hkShown = hkDraft || (status && status.hotkeys) || { toggle: '', confirm: '', talk: '' };
 
@@ -752,7 +789,8 @@ window.__ModuleLoader__.load({
               },
             },
             h('option', { value: 'openai', style: OPTION_STYLE }, 'OpenAI（支持 Live 语音）'),
-            h('option', { value: 'deepseek', style: OPTION_STYLE }, 'DeepSeek（按键说话 / 打字）')
+            h('option', { value: 'deepseek', style: OPTION_STYLE }, 'DeepSeek（按键说话 / 打字）'),
+            ...customProviders.map((c) => h('option', { key: c.id, value: c.id, style: OPTION_STYLE }, c.id + '（自定义 API）'))
           )
         ),
         h(
@@ -785,6 +823,96 @@ window.__ModuleLoader__.load({
         )
       );
 
+      const customCard = h(
+        'div',
+        { style: S.card },
+        h('div', { style: S.sectionTitle }, '自定义 API（模型）'),
+        h(
+          'div',
+          { style: S.row },
+          h('span', { style: S.label }, 'Provider ID'),
+          h('input', {
+            type: 'text',
+            style: S.input,
+            value: customId,
+            disabled: running || busyAny,
+            spellCheck: false,
+            placeholder: '例如 my-gateway',
+            onChange: (e) => setCustomId(e.target.value),
+          })
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
+          h('span', { style: S.label }, 'API 协议'),
+          h(
+            'select',
+            {
+              style: S.select,
+              value: customApi,
+              disabled: running || busyAny,
+              onChange: (e) => setCustomApi(e.target.value),
+            },
+            h('option', { value: 'openai', style: OPTION_STYLE }, 'OpenAI 兼容（Responses API）'),
+            h('option', { value: 'deepseek', style: OPTION_STYLE }, 'DeepSeek 兼容（每次发送完整上下文）')
+          )
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
+          h('span', { style: S.label }, 'API 地址'),
+          h('input', {
+            type: 'text',
+            style: S.input,
+            value: customUrl,
+            disabled: running || busyAny,
+            spellCheck: false,
+            placeholder: 'https://gateway.example/v1',
+            onChange: (e) => setCustomUrl(e.target.value),
+          })
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
+          h('span', { style: S.label }, '模型 ID'),
+          h('input', {
+            type: 'text',
+            style: S.input,
+            value: customModel,
+            disabled: running || busyAny,
+            spellCheck: false,
+            placeholder: '例如 deepseek-flash',
+            onChange: (e) => setCustomModel(e.target.value),
+          })
+        ),
+        h(
+          'div',
+          { style: Object.assign({}, S.row, { marginTop: '10px' }) },
+          h('span', { style: S.label }, 'API 密钥'),
+          h('input', {
+            type: 'password',
+            autoComplete: 'off',
+            spellCheck: false,
+            style: S.input,
+            value: customKey,
+            disabled: running || busyAny,
+            placeholder: '粘贴自定义服务的 API Key',
+            onChange: (e) => setCustomKey(e.target.value),
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: Object.assign({}, S.btn, S.primary, running || busyAny || !installed ? S.disabled : null),
+              disabled: running || busyAny || !installed,
+              onClick: addCustomProvider,
+            },
+            busy === 'custom' ? '添加中…' : '添加并使用'
+          )
+        ),
+        h('div', { style: { marginTop: '8px', fontSize: '12px', opacity: 0.6 } }, '需要兼容 OpenAI Responses API；只支持 Chat Completions 的网关不能直接使用。')
+      );
+
       const opt = optDraft || (status && status.options) || null;
       const providerPending = !!(status && provider !== status.provider);
       const optDisabled = running || busyAny || !opt || providerPending || !installed;
@@ -792,7 +920,7 @@ window.__ModuleLoader__.load({
       const modelOptions = opt ? Array.from(new Set([opt.model, ...models].filter(Boolean))) : [];
       const keepPresets = [8000, 16000, 32000, 64000, 128000, 256000, 512000, 1000000];
       const keepOptions = opt ? Array.from(new Set(keepPresets.concat([opt.keepTokens]))).sort((a, b) => a - b) : keepPresets;
-      const effortPresets = provider === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
+      const effortPresets = providerApi === 'deepseek' ? ['none', 'low', 'high', 'max'] : ['none', 'low', 'medium', 'high'];
       const effortOptions = opt ? Array.from(new Set([opt.effort].concat(effortPresets).filter(Boolean))) : effortPresets;
       const effortLabels = {
         none: 'none · 不思考',
@@ -1416,6 +1544,7 @@ window.__ModuleLoader__.load({
         header,
         statusCard,
         configCard,
+        customCard,
         optionsCard,
         contextCard,
         modeCard,
