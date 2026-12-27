@@ -1327,7 +1327,7 @@ window.__ModuleLoader__.load({
             },
             dayOptions.map((d) => h('option', { key: d.key, value: d.key }, d.label + '（' + d.key.slice(5) + '）'))
           ),
-          h('span', null, '累计 ¥' + (Number(shownStats.cny) || 0).toFixed(4)),
+          h('span', null, (shownStats.resetAt ? '清空后累计 ¥' : '累计 ¥') + (Number(shownStats.cny) || 0).toFixed(4)),
           h('span', null, '缓存命中 ' + (Number(shownStats.cachePercent) || 0) + '%')
         )
       );

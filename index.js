@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.6';
+const VERSION = '1.3.7';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -1289,6 +1289,9 @@ function installRoutes(ctx, config) {
       let answers = 0;
       let tokens = 0;
       const today = /^\d{4}-\d{2}-\d{2}$/.test(String(dayArg || '')) ? String(dayArg) : beijingDateKey();
+      const resetAt = Number(readPrefs().statsResetAt || 0);
+      const resetDate = resetAt ? beijingDateKey(new Date(resetAt)) : '';
+      const resetWall = resetAt ? resetAt + 8 * 3600 * 1000 : 0;
       for (const line of fs.readFileSync(costFile, 'utf8').split(/\r?\n/)) {
         if (!line.trim()) continue;
         let j;
@@ -1299,6 +1302,7 @@ function installRoutes(ctx, config) {
         }
         const atMs = wallMs(j.at);
         if (!Number.isFinite(atMs) || String(j.at || '').slice(0, 10) !== today) continue;
+        if (today === resetDate && resetWall && atMs < resetWall) continue;
         usd += Number(j.usd) || 0;
         const info = j.info || {};
         const model = String(info.model || '').toLowerCase();
@@ -1342,7 +1346,7 @@ function installRoutes(ctx, config) {
         }
         cny += cost;
       }
-      return { date: today, usd, cny, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
+      return { date: today, usd, cny, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens, resetAt: today === resetDate ? resetAt : 0 };
     } catch {
       return empty;
     }
@@ -1537,7 +1541,8 @@ function installRoutes(ctx, config) {
         } catch {
           /* 清空不了时至少清空内存显示 */
         }
-        savePrefs({ logsClearedAt: Date.now(), logsClearFile: clearFile, logsClearT: clearT });
+        const now = Date.now();
+        savePrefs({ logsClearedAt: now, logsClearFile: clearFile, logsClearT: clearT, statsResetAt: now });
         return buildStatus();
       },
     },
