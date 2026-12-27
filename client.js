@@ -398,25 +398,33 @@ window.__ModuleLoader__.load({
         beginAction();
         setBusy('custom');
         try {
-          const r = await api(BASE + '/custom-provider', {
+          const newId = customId.trim();
+          let r = await api(BASE + '/custom-provider', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
-              id: customId.trim(),
+              id: newId,
               api: customApi,
               url: customUrl.trim(),
               model: customModel.trim(),
               key: customKey.trim(),
             }),
           });
+          if ((r.provider || '') !== newId) {
+            r = await api(BASE + '/config', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ provider: newId }),
+            });
+          }
           setStatus(r);
-          setProvider(r.provider || customId.trim());
+          setProvider(newId);
           setOptDraft(r.options ? { ...r.options } : null);
           setModels([]);
           setModelCustom(false);
           setCustomKey('');
           setShowCustomModal(false);
-          setNotice('已添加自定义服务商：' + (r.provider || customId.trim()) + '，下次启动 sayhand 生效');
+          setNotice('已添加并切换到自定义服务商：' + newId + '，下次启动 sayhand 生效');
         } catch (e) {
           setActionErr(msg(e));
         } finally {
@@ -852,6 +860,7 @@ window.__ModuleLoader__.load({
           h('span', null, '添加自定义 API'),
           h('button', { type: 'button', 'aria-label': '关闭', style: { background: 'transparent', border: 'none', color: 'inherit', fontSize: '22px', cursor: 'pointer', lineHeight: 1, opacity: 0.7, padding: '0 4px' }, onClick: () => setShowCustomModal(false) }, '×')
         ),
+        actionErr ? h('div', { style: Object.assign({}, S.msgErr, { marginBottom: '10px' }) }, actionErr) : null,
         h(
           'div',
           { style: S.row },
