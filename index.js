@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -36,8 +36,13 @@ function isSayhandDir(d) {
   }
 }
 
-function cny(text) {
-  return String(text).replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => '¥' + (Number(n) * USD_CNY).toFixed(4));
+function cnyRateFor(provider, model) {
+  if (provider === 'deepseek') return String(model || '').toLowerCase().includes('pro') ? 150 / 22 : 20 / 3;
+  return USD_CNY;
+}
+
+function cny(text, rate = USD_CNY) {
+  return String(text).replace(/\$(\d+(?:\.\d+)?)/g, (_, n) => '¥' + (Number(n) * rate).toFixed(4));
 }
 
 function searchSayhandDir(dir, depth, seen) {
@@ -627,7 +632,8 @@ function installRoutes(ctx, config) {
 
   function pushLog(line) {
     for (const raw of String(line).split(/\r?\n/)) {
-      const s = cny(stripAnsi(raw).trimEnd());
+      const rate = cnyRateFor(readProvider(settingsPath), readOptions(settingsPath, readProvider(settingsPath)).model);
+      const s = cny(stripAnsi(raw).trimEnd(), rate);
       if (!s) continue;
       logs.push(s);
       if (logs.length > MAX_LOG_LINES) logs.splice(0, logs.length - MAX_LOG_LINES);
@@ -1221,17 +1227,23 @@ function installRoutes(ctx, config) {
         .map((n) => ({ name: n, full: path.join(logDir, n), mtimeMs: fs.statSync(path.join(logDir, n)).mtimeMs }))
         .sort((a, b) => b.mtimeMs - a.mtimeMs);
       if (!files.length) return empty;
-      const prefs = readPrefs();
-      const clearedAt = Number(prefs.clearedAt || 0);
-      const clearFile = String(prefs.clearFile || '');
-      const clearT = Number(prefs.clearT || 0);
+      const rm = files[0].name.match(/^run-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-/);
+      if (!rm) return empty;
+      // 文件名和 costs.jsonl 的 at 都使用本机（北京时间）墙钟；按 UTC 字段保存即可直接比较和判断星期/小时。
+      const startMs = Date.UTC(Number(rm[1]), Number(rm[2]) - 1, Number(rm[3]), Number(rm[4]), Number(rm[5]), Number(rm[6]));
+      const wallMs = (s) => {
+        const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+        return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) : NaN;
+      };
+      const costFile = path.join(logDir, 'costs.jsonl');
+      if (!fs.existsSync(costFile)) return empty;
       let usd = 0;
+      let cny = 0;
       let input = 0;
       let cached = 0;
       let answers = 0;
       let tokens = 0;
-      const lines = fs.readFileSync(files[0].full, 'utf8').split(/\r?\n/);
-      for (const line of lines) {
+      for (const line of fs.readFileSync(costFile, 'utf8').split(/\r?\n/)) {
         if (!line.trim()) continue;
         let j;
         try {
@@ -1239,17 +1251,52 @@ function installRoutes(ctx, config) {
         } catch {
           continue;
         }
-        if (files[0].name === clearFile && typeof j.t === 'number' && j.t <= clearT) continue;
-        if (j.ev === 'answered') {
-          usd += Number(j.usd) || 0;
+        const atMs = wallMs(j.at);
+        if (!Number.isFinite(atMs) || atMs < startMs) continue;
+        usd += Number(j.usd) || 0;
+        const info = j.info || {};
+        const model = String(info.model || '').toLowerCase();
+        const isModel = j.kind === 'model';
+        if (isModel) {
           answers += 1;
-          tokens = Number(j.tokens) || tokens;
-          const u = j.usage || {};
-          input += Number(u.in) || 0;
-          cached += Number(u.cached) || 0;
+          const u = info.usage || {};
+          const inTokens = Number(u.in) || 0;
+          const cachedTokens = Number(u.cached) || 0;
+          input += inTokens;
+          cached += cachedTokens;
+          tokens = inTokens + (Number(u.out) || 0);
         }
+        let cost;
+        if (isModel && model.includes('deepseek')) {
+          // 官方中文价目表（元 / 百万 tokens）：空闲时段。高峰（北京时间工作日 9-12、14-18）翻倍。
+          const pro = model.includes('pro');
+          let hit = pro ? 0.15 : 0.02;
+          let miss = pro ? 4.5 : 1;
+          let out = pro ? 13.5 : 4;
+          const d = new Date(atMs);
+          const wd = d.getUTCDay();
+          const hr = d.getUTCHours();
+          const peak = wd >= 1 && wd <= 5 && ((hr >= 9 && hr < 12) || (hr >= 14 && hr < 18));
+          if (peak) {
+            hit *= 2;
+            miss *= 2;
+            out *= 2;
+          }
+          const tier = info.tier === 'fast' || info.tier === 'priority' ? 2 : 1;
+          const u = info.usage || {};
+          const cachedTokens = Number(u.cached) || 0;
+          const write = Number(u.written) || 0;
+          const plain = Math.max(0, (Number(u.in) || 0) - cachedTokens - write);
+          cost = ((plain * miss + cachedTokens * hit + write * miss + (Number(u.out) || 0) * out) / 1e6) * tier;
+        } else if (j.kind === 'transcribe' && model.includes('deepseek')) {
+          // 官方中文价目表：DeepSeek ASR 限时 5 折 0.39 元/小时。
+          cost = 0.39 * ((Number(info.seconds) || 0) / 3600);
+        } else {
+          cost = (Number(j.usd) || 0) * USD_CNY;
+        }
+        cny += cost;
       }
-      return { usd, cny: usd * USD_CNY, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
+      return { usd, cny, cachePercent: input > 0 ? Math.round((cached / input) * 100) : 0, answers, tokens };
     } catch {
       return empty;
     }

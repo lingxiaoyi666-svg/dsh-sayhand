@@ -1,6 +1,6 @@
 {
   "name": "dsh-sayhand",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Unofficial DSH plugin re-created (二创) based on sayhand by Lenfaa (https://github.com/Lenfaa/sayhand): Windows voice control with a one-click toolbar toggle, a settings panel for models, reasoning effort, context and hotkeys, and a session transcript.",
   "type": "module",
   "main": "./index.js",

@@ -1257,7 +1257,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'flex-end', gap: '14px', marginTop: '6px', fontSize: '12.5px', opacity: 0.82 } },
-          h('span', null, '累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
+          h('span', null, '本次运行累计 ¥' + (Number(runStats.cny) || 0).toFixed(4)),
           h('span', null, '缓存命中 ' + (Number(runStats.cachePercent) || 0) + '%')
         )
       );
