@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const name = 'dsh-sayhand';
 export const inject = [];
 
-const VERSION = '1.3.5';
+const VERSION = '1.3.6';
 const USD_CNY = 7.2;
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STATE_DIR = path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'sayhand-plugin');
@@ -725,7 +725,7 @@ function installRoutes(ctx, config) {
     const contextDir = path.isAbsolute(logDirName) ? logDirName : path.join(dir, logDirName);
     const runStats = readRunStats();
     const contextUsage = readContextUsage(contextDir, options.keepTokens);
-    if (!contextUsage.tokens && runStats.tokens) {
+    if (!contextUsage.tokens && contextUsage.persisted && runStats.tokens) {
       contextUsage.tokens = runStats.tokens;
       contextUsage.percent = Math.min(999, Math.round((runStats.tokens / contextUsage.limit) * 100));
     }
